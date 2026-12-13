@@ -2175,17 +2175,23 @@ function pollFamGateway(orderId){
     const msg = document.getElementById("fund-fg-msg");
     _fgTimer = setInterval(async ()=>{
         tries++;
-        if(tries > 60){ stopFgTimer(); if(msg){ msg.className="msg err"; msg.innerText = "Not confirmed yet. Open Add Fund again to check."; } return; }
+        if(tries > 600){ stopFgTimer(); hideFundQr(); if(msg){ msg.className="msg err"; msg.innerText = "Not confirmed yet. Open Add Fund again to check."; } return; }
         try{
             const r = await fetch("/api/fund/famgateway/status?order_id=" + encodeURIComponent(orderId));
             const d = await r.json();
             if(d.status === "paid"){
                 stopFgTimer();
+                hideFundQr();
+                const btn = document.getElementById("fund-fp-btn");
+                if(btn){ btn.disabled = false; }
                 if(msg){ msg.className="msg ok"; msg.innerText = `\u2705 Payment done. ${d.credits} credits added. Balance ${d.balance}.`; }
                 toast(`+${d.credits} credits added`, "success");
                 loadMe(); loadFundInfo();
             } else if(d.status === "expired" || d.status === "failed"){
                 stopFgTimer();
+                hideFundQr();
+                const btn = document.getElementById("fund-fp-btn");
+                if(btn){ btn.disabled = false; }
                 if(msg){ msg.className="msg err"; msg.innerText = "Payment was not completed. Try again."; }
             }
         }catch(e){}

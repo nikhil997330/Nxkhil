@@ -567,18 +567,21 @@ class TelegramBot:
         buttons.append([{"text": "✅ Payment check karo", "callback_data": f"fpchk:{order_id}"}])
         qr_url = str(result.get("qr_url") or "")
         sent = None
+        qr_msg_id = None
         if qr_url.startswith("http"):
             sent = await self._api(token, "sendPhoto", {
                 "chat_id": chat_id, "photo": qr_url, "caption": caption[:1000],
                 "reply_markup": {"inline_keyboard": buttons},
             })
+            if sent and sent.get("ok"):
+                qr_msg_id = (sent.get("result") or {}).get("message_id")
         if not sent or not sent.get("ok"):
             await self._send(token, chat_id, caption, buttons)
-        task = asyncio.create_task(self._watch_order(token, chat_id, name, order_id))
+        task = asyncio.create_task(self._watch_order(token, chat_id, name, order_id, qr_msg_id))
         self._launch_tasks.add(task)
         task.add_done_callback(self._launch_tasks.discard)
 
-    async def _watch_order(self, token: str, chat_id, name: str, order_id: str):
+    async def _watch_order(self, token: str, chat_id, name: str, order_id: str, qr_msg_id=None):
         """Wait for the gateway to confirm the payment, then tell the user."""
         webapp = _app()
         site = load_config()["site_url"]
@@ -590,6 +593,8 @@ class TelegramBot:
                 continue
             status = str(result.get("status") or "")
             if status == "paid":
+                if qr_msg_id:
+                    await self._api(token, "deleteMessage", {"chat_id": chat_id, "message_id": qr_msg_id})
                 await self._send(
                     token, chat_id,
                     f"✅ Payment mil gaya!\n\n+{_fmt_credits(result.get('credits'))} credits add ho gaye.\n"
@@ -603,6 +608,8 @@ class TelegramBot:
                 )
                 return
             if status in ("expired", "failed"):
+                if qr_msg_id:
+                    await self._api(token, "deleteMessage", {"chat_id": chat_id, "message_id": qr_msg_id})
                 await self._send(token, chat_id,
                                  "⌛ Payment confirm nahi hua. Order band ho gaya.\n\nAdd Funds dobara try karo.",
                                  _user_keyboard(site))

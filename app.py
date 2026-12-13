@@ -5331,11 +5331,55 @@ async def _stop_telegram_bot(app):
         pass
 
 
+_FUND_AUTO_TASK = None
+
+
+async def _auto_verify_orders():
+    """Check pending FamPay orders in the background.
+
+    The credits are added even if the user closed the page or the bot.
+    """
+    while True:
+        try:
+            await asyncio.sleep(20)
+            data = load_fund()
+            now = time.time()
+            pending = [
+                o for o in (data.get("fg_orders") or [])
+                if o.get("status") == "pending"
+                and now - float(o.get("created") or 0) < 1800
+            ]
+            for order in pending[:25]:
+                try:
+                    await check_fund_order(str(order.get("order_id")))
+                except Exception as exc:
+                    print(f"[FUND] auto check failed: {exc}")
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            print(f"[FUND] auto verify loop: {exc}")
+
+
+async def _start_fund_auto(app):
+    global _FUND_AUTO_TASK
+    if _FUND_AUTO_TASK is None or _FUND_AUTO_TASK.done():
+        _FUND_AUTO_TASK = asyncio.create_task(_auto_verify_orders())
+
+
+async def _stop_fund_auto(app):
+    global _FUND_AUTO_TASK
+    if _FUND_AUTO_TASK is not None:
+        _FUND_AUTO_TASK.cancel()
+        _FUND_AUTO_TASK = None
+
+
 def create_web_app() -> aiohttp.web.Application:
     app = aiohttp.web.Application(middlewares=[_api_cors_middleware])
     _backfill_team_owners()
     app.on_startup.append(_start_telegram_bot)
+    app.on_startup.append(_start_fund_auto)
     app.on_cleanup.append(_stop_telegram_bot)
+    app.on_cleanup.append(_stop_fund_auto)
 
     # Route mappings
     app.router.add_get("/", serve_login)
