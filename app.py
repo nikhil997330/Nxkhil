@@ -534,6 +534,11 @@ def save_coupons(coupons: dict):
 # ==================== ADD FUND (UPI / FAMPAY) ====================
 FUND_FILE = _data_file("fund.json")
 
+# OwnerPanel FamPay gateway. The live key ships with the app, and the admin
+# can replace it in the panel (Admin -> Add Fund) or with FAMPAY_API_KEY.
+DEFAULT_FAMPAY_URL = "https://www.ownerpanel.shop/fampay_api.php"
+DEFAULT_FAMPAY_KEY = "FAMPAY_LIVE_6DD1DADEFA88E933C34600924247"
+
 
 def _fund_default() -> dict:
     return {
@@ -544,10 +549,13 @@ def _fund_default() -> dict:
             "min_amount": 1,
             "upi_id": "",
             "payee": "NXKHIL GLORY",
-            "note": "Pay by any UPI app (FamPay, GPay, PhonePe, Paytm). Send the UTR / transaction ID here. Admin will add credits after checking.",
+            "note": "Pay by any UPI app (FamPay, GPay, PhonePe, Paytm). Credits are added automatically after the payment.",
             "famgateway_enabled": True,
             "famgateway_api": "",
             "famgateway_url": "https://famgateway.in",
+            "fampay_enabled": True,
+            "fampay_api": DEFAULT_FAMPAY_KEY,
+            "fampay_url": DEFAULT_FAMPAY_URL,
         },
         "requests": [],
         "fg_orders": [],
@@ -805,6 +813,264 @@ async def _fg_check_order(order_id: str) -> dict:
     if status in {"expired", "failed", "cancelled", "canceled", "error", "not_found"}:
         return {"status": "expired" if status == "expired" else "failed", "message": data.get("message", status), "raw": data}
     return {"status": "pending", "message": data.get("message", "Payment is not confirmed yet."), "raw": data}
+
+
+# ==================== FAMPAY (OWNERPANEL AUTOMATIC UPI) ====================
+# FamPay checks the payment on its own server, so the user never types a UTR.
+# Credits are added only after verify_order says the payment is done.
+_FP_LOCK = asyncio.Lock()
+
+
+def _fampay_config() -> Tuple[str, str]:
+    st = load_fund()["settings"]
+    key = str(st.get("fampay_api") or "").strip() or os.environ.get("FAMPAY_API_KEY", "").strip() or DEFAULT_FAMPAY_KEY
+    base = (str(st.get("fampay_url") or "").strip()
+            or os.environ.get("FAMPAY_URL", "").strip() or DEFAULT_FAMPAY_URL)
+    return key, base
+
+
+def _fampay_on(st: dict) -> bool:
+    if not bool(st.get("fampay_enabled", True)):
+        return False
+    return bool(_fampay_config()[0])
+
+
+async def _fampay_call(params: dict) -> Tuple[int, Any]:
+    key, url = _fampay_config()
+    payload = dict(params or {})
+    payload["api_key"] = key
+    headers = {
+        "Accept": "application/json",
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                      "(KHTML, like Gecko) Chrome/125.0 Safari/537.36",
+    }
+    try:
+        connector = aiohttp.TCPConnector(family=socket.AF_INET)
+        async with aiohttp.ClientSession(connector=connector, headers=headers) as session:
+            async with session.post(url, data=payload, timeout=aiohttp.ClientTimeout(total=25)) as resp:
+                text = await resp.text()
+                try:
+                    data = json.loads(text) if text else {}
+                except Exception:
+                    data = {"raw_text": text[:300]}
+                return resp.status, data
+    except asyncio.TimeoutError:
+        return 408, {"ok": False, "status": "error", "message": "FamPay request timed out."}
+    except Exception as exc:
+        return 0, {"ok": False, "status": "error", "message": f"FamPay connection error: {exc}"}
+
+
+def _fampay_error_message(data: Any, http_status: int) -> str:
+    if isinstance(data, dict):
+        msg = data.get("message") or data.get("error")
+        if msg:
+            return str(msg)
+    if http_status == 401:
+        return "FamPay rejected the API key (HTTP 401). Set the key in Admin -> Add Fund."
+    if http_status == 404:
+        return "FamPay endpoint was not found (HTTP 404). Check the FamPay URL."
+    return f"FamPay HTTP {http_status}."
+
+
+def _fampay_state(data: Any) -> str:
+    """Payment state of a FamPay verify_order reply."""
+    if not isinstance(data, dict):
+        return ""
+    nested = data.get("data") if isinstance(data.get("data"), dict) else {}
+    raw = str(nested.get("payment_status") or nested.get("status") or "").strip().lower()
+    if not raw:
+        raw = str(data.get("payment_status") or data.get("status") or "").strip().lower()
+    return raw
+
+
+async def _fampay_create_order(amount, order_id: str, tg_bot_token: str = "", tg_chat_id: str = "") -> dict:
+    key, _url = _fampay_config()
+    if not key:
+        return {"status": "error", "message": "FamPay key is not set."}
+    payload = {
+        "action": "create_order",
+        "amount": amount,
+        "order_id": order_id,
+        "customer_id": str(order_id),
+    }
+    if tg_bot_token:
+        payload["tg_bot_token"] = str(tg_bot_token)
+    if tg_chat_id:
+        payload["tg_chat_id"] = str(tg_chat_id)
+    http_status, data = await _fampay_call(payload)
+    if http_status < 200 or http_status >= 300 or not isinstance(data, dict):
+        return {"status": "error", "message": _fampay_error_message(data, http_status)}
+    if data.get("ok") is False or _fampay_state(data) in {"error", "failed"}:
+        return {"status": "error", "message": _fampay_error_message(data, http_status)}
+    payment_url = str(data.get("payment_url") or data.get("upi_link") or "").strip()
+    qr_url = str(data.get("qr_url") or data.get("qr_backup_url") or data.get("self_qr_url") or "").strip()
+    if not payment_url and not qr_url:
+        return {"status": "error", "message": "FamPay did not return a payment link."}
+    return {
+        "status": "success",
+        "order_id": str(data.get("order_id") or order_id),
+        "checkout_url": payment_url,
+        "qr_url": qr_url,
+        "upi_intent": str(data.get("upi_intent") or "").strip(),
+        "payable_amount": data.get("pay_amount") or data.get("amount") or amount,
+    }
+
+
+async def _fampay_check_order(order_id: str) -> dict:
+    """Server-side FamPay status check (the only source of truth)."""
+    order_id = str(order_id or "").strip()
+    if not order_id:
+        return {"status": "error", "message": "Order id is missing."}
+    http_status, data = await _fampay_call({"action": "verify_order", "order_id": order_id, "force": "1"})
+    if http_status < 200 or http_status >= 300 or not isinstance(data, dict):
+        return {"status": "error", "message": _fampay_error_message(data, http_status)}
+    state = _fampay_state(data)
+    nested = data.get("data") if isinstance(data.get("data"), dict) else data
+    if data.get("paid") is True or (state in {"success", "paid", "completed", "confirmed", "successful"}
+                                    and data.get("ok") is not False):
+        return {"status": "success", "data": nested, "raw": data}
+    if state in {"pending", "processing", "initiated", "created", "awaiting_payment", "waiting"}:
+        return {"status": "pending", "data": nested, "raw": data}
+    if state in {"expired", "failed", "cancelled", "canceled", "error", "not_found"}:
+        return {"status": "expired" if state == "expired" else "failed", "message": data.get("message", state), "raw": data}
+    return {"status": "pending", "message": data.get("message", "Payment is not confirmed yet."), "raw": data}
+
+
+def _auto_gateway(st: Optional[dict] = None) -> str:
+    """Which automatic gateway to use: 'famgateway', 'fampay' or ''.
+
+    FamGateway wins when its key is saved. FamPay has a key by default, so
+    automatic UPI works out of the box.
+    """
+    st = st or load_fund()["settings"]
+    if st.get("famgateway_enabled", True):
+        key, _base = _fg_config()
+        if key:
+            return "famgateway"
+    if _fampay_on(st):
+        return "fampay"
+    return ""
+
+
+async def create_fund_order(username: str, amount, tg_bot_token: str = "", tg_chat_id: str = "") -> dict:
+    """Make one automatic UPI order (web + Telegram). No UTR is needed."""
+    data = load_fund()
+    st = data["settings"]
+    users = load_users()
+    user = users.get(username) or {}
+    try:
+        amount = int(float(amount))
+    except (TypeError, ValueError):
+        return {"ok": False, "error": "Enter a correct amount"}
+    min_amt = _fund_min_amount(st)
+    if amount < min_amt:
+        return {"ok": False, "error": f"Minimum deposit is Rs {min_amt}"}
+    gateway = _auto_gateway(st)
+    if not gateway:
+        return {"ok": False, "error": "Automatic payment is off. Contact admin."}
+    credits = _fund_credits_for(amount, st, user)
+    if gateway == "famgateway":
+        res = await _fg_create_order(amount, str(username), str(user.get("phone") or ""),
+                                     f"NXKHIL {credits} credits")
+        order_id = res.get("order_id") if res.get("status") == "success" else ""
+    else:
+        order_id = f"FP{int(time.time())}{secrets.token_hex(3).upper()}"
+        res = await _fampay_create_order(amount, order_id, tg_bot_token, tg_chat_id)
+    if res.get("status") != "success":
+        bot_state.log(f"[FUND] {gateway} order failed for {username}: {res.get('message')}", "warn")
+        return {"ok": False, "error": res.get("message") or "Payment order failed"}
+    order = {
+        "order_id": str(order_id or res.get("order_id")),
+        "username": username,
+        "credits": credits,
+        "amount": amount,
+        "status": "pending",
+        "gateway": gateway,
+        "qr_url": res.get("qr_url") or "",
+        "checkout_url": res.get("checkout_url") or "",
+        "upi_intent": res.get("upi_intent") or "",
+        "created": time.time(),
+    }
+    async with _FG_LOCK:
+        data = load_fund()
+        orders = data.get("fg_orders") or []
+        orders.insert(0, order)
+        data["fg_orders"] = orders[:500]
+        save_fund(data)
+    bot_state.log(f"[FUND] {gateway} order {order['order_id']} for {username}: {credits} credits = Rs {amount}", "info")
+    return {
+        "ok": True,
+        "order_id": order["order_id"],
+        "gateway": gateway,
+        "checkout_url": order["checkout_url"],
+        "qr_url": order["qr_url"],
+        "upi_intent": order["upi_intent"],
+        "amount": amount,
+        "credits": credits,
+    }
+
+
+async def check_fund_order(order_id: str, username: str = "") -> dict:
+    """Check one order on the gateway server and add credits when it is paid."""
+    order_id = str(order_id or "").strip()
+    data = load_fund()
+    order = next((o for o in data.get("fg_orders") or [] if str(o.get("order_id")) == order_id), None)
+    if not order:
+        return {"ok": False, "error": "Order not found"}
+    if username and order.get("username") != username:
+        return {"ok": False, "error": "This order is not yours"}
+    uname = str(order.get("username") or "")
+    if order.get("status") == "paid":
+        users = load_users()
+        return {"ok": True, "status": "paid", "credits": order.get("credits"),
+                "balance": round(float((users.get(uname) or {}).get("credits", 0) or 0), 2)}
+    if order.get("status") in ("expired", "failed"):
+        return {"ok": True, "status": order.get("status")}
+    if time.time() - float(order.get("created") or 0) > 1800:
+        async with _FP_LOCK:
+            data = load_fund()
+            cur = next((o for o in data.get("fg_orders") or [] if str(o.get("order_id")) == order_id), None)
+            if cur and cur.get("status") == "pending":
+                cur["status"] = "expired"
+                save_fund(data)
+        return {"ok": True, "status": "expired"}
+    gateway = str(order.get("gateway") or "famgateway")
+    res = await _fampay_check_order(order_id) if gateway == "fampay" else await _fg_check_order(order_id)
+    status = res.get("status")
+    if status == "success":
+        async with _FP_LOCK:
+            data = load_fund()
+            cur = next((o for o in data.get("fg_orders") or [] if str(o.get("order_id")) == order_id), None)
+            if cur is None:
+                return {"ok": False, "error": "Order not found"}
+            if cur.get("status") == "paid":
+                users = load_users()
+                return {"ok": True, "status": "paid", "credits": cur.get("credits"),
+                        "balance": round(float((users.get(uname) or {}).get("credits", 0) or 0), 2)}
+            if cur.get("status") != "pending":
+                return {"ok": True, "status": cur.get("status")}
+            add = float(cur.get("credits") or 0)
+            balance = _fund_grant_credits(uname, add)
+            if balance is None:
+                return {"ok": False, "error": "User not found"}
+            cur["status"] = "paid"
+            cur["paid_at"] = time.time()
+            paid_data = res.get("data") or {}
+            cur["utr"] = str(paid_data.get("utr") or paid_data.get("transaction_id") or paid_data.get("txn_id") or "")
+            save_fund(data)
+        bot_state.log(f"[FUND] {gateway} paid {order_id}: +{add} credits for {uname}", "success")
+        return {"ok": True, "status": "paid", "credits": add, "balance": balance, "username": uname}
+    if status in ("expired", "failed"):
+        async with _FP_LOCK:
+            data = load_fund()
+            cur = next((o for o in data.get("fg_orders") or [] if str(o.get("order_id")) == order_id), None)
+            if cur and cur.get("status") == "pending":
+                cur["status"] = status
+                save_fund(data)
+        return {"ok": True, "status": status}
+    if status == "error":
+        return {"ok": False, "error": res.get("message") or "Payment check failed", "status": "pending"}
+    return {"ok": True, "status": "pending"}
 
 
 def _fund_grant_credits(username: str, credits) -> Optional[float]:
@@ -4367,7 +4633,7 @@ async def api_fund_info(request):
     orders.sort(key=lambda o: o.get("created", 0), reverse=True)
     rate = _user_rate(user, st)
     # Send the user price to the browser, but never the gateway API key.
-    st_out = {k: v for k, v in st.items() if k != "famgateway_api"}
+    st_out = {k: v for k, v in st.items() if k not in ("famgateway_api", "fampay_api")}
     st_out["credit_rate"] = rate
     st_out["price"] = round(rate * 4, 2)
     st_out["credits"] = 4
@@ -4378,7 +4644,11 @@ async def api_fund_info(request):
         "orders": orders[:10],
         "famgateway": {
             "enabled": bool(st.get("famgateway_enabled", True)),
-            "ready": bool(fg_key),
+            "ready": bool(fg_key) or _fampay_on(st),
+        },
+        "fampay": {
+            "enabled": _fampay_on(st),
+            "ready": bool(_fampay_config()[0]),
         },
         "credit_rate": rate,
         "default_rate": _fund_rate(st),
@@ -4492,26 +4762,28 @@ async def api_admin_fund_settings(request):
             st["famgateway_api"] = _fg_clean_key(str(body.get("famgateway_api") or ""))
         if "famgateway_url" in body:
             st["famgateway_url"] = str(body.get("famgateway_url") or "https://famgateway.in").strip().rstrip("/") or "https://famgateway.in"
+        if "fampay_enabled" in body:
+            st["fampay_enabled"] = bool(body.get("fampay_enabled"))
+        if "fampay_api" in body:
+            st["fampay_api"] = str(body.get("fampay_api") or "").strip() or DEFAULT_FAMPAY_KEY
+        if "fampay_url" in body:
+            st["fampay_url"] = str(body.get("fampay_url") or "").strip() or DEFAULT_FAMPAY_URL
         if "credit_rate" not in body:
             st["credit_rate"] = round(float(st["price"]) / max(1.0, float(st["credits"])), 2)
         save_fund(data)
         bot_state.log(f"[FUND] Plan updated: 1 credit = Rs {_fund_rate(st)}, min Rs {_fund_min_amount(st)}, UPI {st['upi_id']}", "info")
     return aiohttp.web.json_response({"ok": True, "settings": data["settings"],
-                                      "famgateway_ready": bool(_fg_config()[0])})
+                                      "famgateway_ready": bool(_fg_config()[0]),
+                                      "fampay_ready": bool(_fampay_config()[0]),
+                                      "gateway": _auto_gateway(data["settings"])})
 
 
 async def api_fund_fg_create(request):
-    """Create a FamGateway UPI order for the fixed admin plan."""
+    """Create an automatic UPI order (FamGateway, or FamPay when its key is used)."""
     s = _current_user(request)
     if not s:
         return aiohttp.web.json_response({"ok": False, "error": "Login required"}, status=401)
-    data = load_fund()
-    st = data["settings"]
-    if not st.get("famgateway_enabled", True):
-        return aiohttp.web.json_response({"ok": False, "error": "Automatic payment is off. Pay by UPI and send the UTR."})
-    api_key, _fg_base = _fg_config()
-    if not api_key:
-        return aiohttp.web.json_response({"ok": False, "error": "Automatic payment is not set up yet. Contact admin."})
+    st = load_fund()["settings"]
     body = {}
     try:
         if request.can_read_body:
@@ -4528,111 +4800,29 @@ async def api_fund_fg_create(request):
             amount = int(float(raw_amount))
         except (TypeError, ValueError):
             amount = 0
-    min_amt = _fund_min_amount(st)
-    if amount < min_amt:
-        return aiohttp.web.json_response({"ok": False, "error": f"Minimum deposit is Rs {min_amt}"})
-    users = load_users()
-    user = users.get(s["username"]) or {}
-    credits = _fund_credits_for(amount, st, user)
-    res = await _fg_create_order(amount, str(s["username"]), str(user.get("phone") or ""),
-                                 f"NXKHIL {credits} credits")
-    if res.get("status") != "success":
-        bot_state.log(f"[FUND] FamGateway order failed for {s['username']}: {res.get('message')}", "warn")
-        return aiohttp.web.json_response({"ok": False, "error": res.get("message") or "FamGateway order failed"})
-    order = {
-        "order_id": res["order_id"],
-        "username": s["username"],
-        "credits": credits,
-        "amount": amount,
-        "status": "pending",
-        "gateway": "famgateway",
-        "qr_url": res.get("qr_url") or "",
-        "checkout_url": res.get("checkout_url") or "",
-        "upi_intent": res.get("upi_intent") or "",
-        "created": time.time(),
-    }
-    async with _FG_LOCK:
-        data = load_fund()
-        orders = data.get("fg_orders") or []
-        orders.insert(0, order)
-        data["fg_orders"] = orders[:500]
-        save_fund(data)
-    bot_state.log(f"[FUND] FamGateway order {order['order_id']} for {s['username']}: {credits} credits = Rs {amount}", "info")
-    return aiohttp.web.json_response({
-        "ok": True,
-        "order_id": order["order_id"],
-        "checkout_url": res.get("checkout_url") or "",
-        "qr_url": res.get("qr_url") or "",
-        "upi_intent": res.get("upi_intent") or "",
-        "amount": amount,
-        "credits": credits,
-    })
+    if not _auto_gateway(st):
+        return aiohttp.web.json_response({"ok": False, "error": "Automatic payment is off. Contact admin."})
+    result = await create_fund_order(s["username"], amount)
+    if not result.get("ok"):
+        return aiohttp.web.json_response(result)
+    return aiohttp.web.json_response(result)
 
 
 async def api_fund_fg_status(request):
-    """Check the order on the server. Credit the user only after a paid status."""
+    """Check the order on the gateway server. Credit the user only when it is paid."""
     s = _current_user(request)
     if not s:
         return aiohttp.web.json_response({"ok": False, "error": "Login required"}, status=401)
     order_id = str(request.query.get("order_id") or "").strip()
     if not order_id:
         return aiohttp.web.json_response({"ok": False, "error": "Order id is missing"})
-    data = load_fund()
-    order = next((o for o in data.get("fg_orders") or [] if str(o.get("order_id")) == order_id), None)
+    order = next((o for o in load_fund().get("fg_orders") or [] if str(o.get("order_id")) == order_id), None)
     if not order:
         return aiohttp.web.json_response({"ok": False, "error": "Order not found"})
     if order.get("username") != s["username"] and not _is_admin(s):
         return aiohttp.web.json_response({"ok": False, "error": "This order is not yours"}, status=403)
-    if order.get("status") == "paid":
-        users = load_users()
-        return aiohttp.web.json_response({"ok": True, "status": "paid", "credits": order.get("credits"),
-                                          "balance": round(float((users.get(s["username"]) or {}).get("credits", 0) or 0), 2)})
-    if order.get("status") in ("expired", "failed"):
-        return aiohttp.web.json_response({"ok": True, "status": order.get("status")})
-    if time.time() - float(order.get("created") or 0) > 1800:
-        async with _FG_LOCK:
-            data = load_fund()
-            cur = next((o for o in data.get("fg_orders") or [] if str(o.get("order_id")) == order_id), None)
-            if cur and cur.get("status") == "pending":
-                cur["status"] = "expired"
-                save_fund(data)
-        return aiohttp.web.json_response({"ok": True, "status": "expired"})
-    res = await _fg_check_order(order_id)
-    status = res.get("status")
-    if status == "success":
-        async with _FG_LOCK:
-            data = load_fund()
-            cur = next((o for o in data.get("fg_orders") or [] if str(o.get("order_id")) == order_id), None)
-            if cur is None:
-                return aiohttp.web.json_response({"ok": False, "error": "Order not found"})
-            if cur.get("status") == "paid":
-                users = load_users()
-                return aiohttp.web.json_response({"ok": True, "status": "paid", "credits": cur.get("credits"),
-                                                  "balance": round(float((users.get(s["username"]) or {}).get("credits", 0) or 0), 2)})
-            if cur.get("status") != "pending":
-                return aiohttp.web.json_response({"ok": True, "status": cur.get("status")})
-            add = float(cur.get("credits") or 0)
-            balance = _fund_grant_credits(cur.get("username"), add)
-            if balance is None:
-                return aiohttp.web.json_response({"ok": False, "error": "User not found"})
-            cur["status"] = "paid"
-            cur["paid_at"] = time.time()
-            paid_data = res.get("data") or {}
-            cur["utr"] = str(paid_data.get("utr") or paid_data.get("transaction_id") or paid_data.get("txn_id") or "")
-            save_fund(data)
-        bot_state.log(f"[FUND] FamGateway paid {order_id}: +{add} credits for {cur.get('username')}", "success")
-        return aiohttp.web.json_response({"ok": True, "status": "paid", "credits": add, "balance": balance})
-    if status in ("expired", "failed"):
-        async with _FG_LOCK:
-            data = load_fund()
-            cur = next((o for o in data.get("fg_orders") or [] if str(o.get("order_id")) == order_id), None)
-            if cur and cur.get("status") == "pending":
-                cur["status"] = status
-                save_fund(data)
-        return aiohttp.web.json_response({"ok": True, "status": status})
-    if status == "error":
-        return aiohttp.web.json_response({"ok": False, "error": res.get("message") or "FamGateway check failed", "status": "pending"})
-    return aiohttp.web.json_response({"ok": True, "status": "pending"})
+    result = await check_fund_order(order_id)
+    return aiohttp.web.json_response(result)
 
 
 async def api_fund_fg_qr(request):

@@ -550,6 +550,7 @@ button:disabled{opacity:.5;cursor:not-allowed}
                 <a id="fund-qr-link" href="#" target="_blank" rel="noopener" style="display:none;font-size:12px;color:#ecd084;margin-top:6px">Payment page not opening? Tap here</a>
             </div>
         </div>
+        <div id="fund-manual-block">
         <div class="fund-list-title" id="fund-manual-title" style="display:none">Or pay by UPI and send the UTR</div>
         <div class="field" style="margin:12px 0"><label>UPI ID (FamPay / any UPI app)</label>
             <div style="display:flex;gap:8px">
@@ -560,6 +561,7 @@ button:disabled{opacity:.5;cursor:not-allowed}
         <div class="field" style="margin:12px 0"><label>UTR / Transaction ID</label>
             <input id="fund-utr" type="text" placeholder="Type the UTR after payment" autocomplete="off"></div>
         <button class="launch-btn" type="button" onclick="submitFundRequest()"><i class="fa-solid fa-paper-plane"></i> Send for approval</button>
+        </div>
         <div id="fund-msg" class="msg"></div>
         <div class="fund-list-title">My requests</div>
         <div id="fund-history"></div>
@@ -2022,8 +2024,8 @@ function renderFundInfo(d){
     const fgOn = !!(fg.enabled && fg.ready);
     const fgWrap = document.getElementById("fund-fg-wrap");
     if(fgWrap) fgWrap.style.display = fgOn ? "block" : "none";
-    const manualTitle = document.getElementById("fund-manual-title");
-    if(manualTitle) manualTitle.style.display = fgOn ? "block" : "none";
+    const manualBlock = document.getElementById("fund-manual-block");
+    if(manualBlock) manualBlock.style.display = fgOn ? "none" : "block";
     const fgText = document.getElementById("fund-fg-text");
     if(fgText) fgText.innerText = `Pay \u20b9${st.price} \u00b7 get ${st.credits} credits`;
     const upi = document.getElementById("fund-upi");

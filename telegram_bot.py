@@ -193,7 +193,7 @@ def _welcome(admin: bool, site: str, name: str = "") -> str:
             "🚀 NXKHIL\n\n"
             "Sab kuch yahin Telegram par hota hai.\n\n"
             "🚀 Launch Bot — region, clan ID aur bots chuno. Launch yahin hoga.\n"
-            "💰 Add Funds — UPI se paisa bhejo aur UTR yahan likho.\n\n"
+            "💰 Add Funds — UPI se paisa bhejo, credits apne aap add ho jayenge.\n\n"
             f"1 bot = 1 credit.{balance}\n\n"
             "Website par pehle se account hai? /link <username> <password>\n"
             "Apni Telegram ID: /id"
@@ -246,8 +246,6 @@ def _fund_plan_text(name: str) -> str:
     user = users.get(name) or {}
     rate = webapp._user_rate(user, st)
     min_amt = webapp._fund_min_amount(st)
-    upi = str(st.get("upi_id") or "").strip()
-    payee = str(st.get("payee") or "").strip() or "NXKHIL"
     note = str(st.get("note") or "").strip()
     lines = [
         "💰 Add Funds",
@@ -256,12 +254,11 @@ def _fund_plan_text(name: str) -> str:
         f"1 credit = Rs {_fmt_credits(rate)} · minimum Rs {min_amt}",
         f"4 credits = Rs {_fmt_credits(rate * 4)} · 8 credits = Rs {_fmt_credits(rate * 8)}",
         "",
-        f"UPI ID: {upi}",
-        f"Name: {payee}",
     ]
     if note:
         lines.append(f"Note: {note}")
-    lines += ["", "Kitne rupees bhejne hain? Sirf number likho (jaise 50)."]
+    lines += ["Payment UPI se hogi. Pay karne ke baad credits apne aap add ho jayenge.",
+              "", "Kitne rupees bhejne hain? Sirf number likho (jaise 50)."]
     return "\n".join(lines)
 
 
@@ -361,9 +358,10 @@ def _funds_text() -> str:
         return "✅ Koi pending fund request nahi hai."
     lines = [f"💳 Pending requests ({len(pending)}):", ""]
     for r in pending[:15]:
+        utr = str(r.get("utr") or "").strip()
         lines.append(
             f"• {r.get('username')} — {_fmt_credits(r.get('credits'))} credits — Rs {r.get('amount')}\n"
-            f"  UTR {r.get('utr')} · id {r.get('id')}"
+            f"  {('UTR ' + utr + ' · ') if utr else ''}id {r.get('id')}"
         )
     lines.append("\nApprove: /approve <id>\nReject: /reject <id>")
     return "\n".join(lines)
@@ -534,39 +532,74 @@ class TelegramBot:
             if amount < min_amt:
                 await self._send(token, chat_id, f"❌ Minimum Rs {min_amt} hai. Dobara likho.")
                 return
-            self._state[chat_id] = {"step": "utr", "amount": amount}
-            upi = str(st.get("upi_id") or "").strip()
-            payee = str(st.get("payee") or "").strip() or "NXKHIL"
-            await self._send(
-                token, chat_id,
-                f"💸 Rs {amount} bhejo:\n\nUPI ID: {upi}\nName: {payee}\n\n"
-                "Payment ke baad UTR / transaction ID yahan bhejo.",
-                _user_keyboard(site),
-            )
-            return
-        if step == "utr":
-            name = _ensure_user(uid)
-            result = webapp._create_fund_request(name, state.get("amount"), text)
             self._state.pop(chat_id, None)
-            if not result.get("ok"):
-                await self._send(token, chat_id, f"❌ {result.get('error') or 'Request failed'}", _user_keyboard(site))
+            name = _ensure_user(uid)
+            if not webapp._auto_gateway(st):
+                await self._send(token, chat_id, "❌ Automatic payment abhi band hai. Admin se baat karo.",
+                                 _user_keyboard(site))
                 return
-            req = result["request"]
-            await self._send(
-                token, chat_id,
-                f"✅ Request bhej diya.\n\nRs {_fmt_credits(req.get('amount'))} = {_fmt_credits(req.get('credits'))} credits\n"
-                f"UTR: {req.get('utr')}\n\nAdmin approve karega to credits turant add ho jayenge.",
-                _user_keyboard(site),
+            result = await webapp.create_fund_order(name, amount, token, chat_id)
+            if not result.get("ok"):
+                await self._send(token, chat_id, f"❌ {result.get('error') or 'Payment order failed'}",
+                                 _user_keyboard(site))
+                return
+            order_id = str(result.get("order_id") or "")
+            credits = _fmt_credits(result.get("credits"))
+            caption = (
+                f"💸 Rs {amount} ka payment\n\n"
+                f"🤖 {credits} credits milenge\n"
+                f"💰 Abhi balance: {_fmt_credits((webapp.load_users().get(name) or {}).get('credits', 0))} credits\n\n"
+                "QR scan karke ya link se pay karo. Payment ke baad credits apne aap add ho jayenge."
             )
-            await self._notify_admins(
-                token,
-                f"💳 New Add Fund\n\n{req.get('username')} — Rs {_fmt_credits(req.get('amount'))}\n"
-                f"{_fmt_credits(req.get('credits'))} credits\nUTR {req.get('utr')}\nid {req.get('id')}",
-                [[{"text": "✅ Approve", "callback_data": f"ap:{req.get('id')}"},
-                  {"text": "❌ Reject", "callback_data": f"rj:{req.get('id')}"}]],
-            )
+            buttons = []
+            pay_url = str(result.get("checkout_url") or "")
+            if pay_url.startswith("http"):
+                buttons.append([{"text": "💳 Pay karo", "url": pay_url}])
+            buttons.append([{"text": "✅ Payment check karo", "callback_data": f"fpchk:{order_id}"}])
+            qr_url = str(result.get("qr_url") or "")
+            sent = None
+            if qr_url.startswith("http"):
+                sent = await self._api(token, "sendPhoto", {
+                    "chat_id": chat_id, "photo": qr_url, "caption": caption[:1000],
+                    "reply_markup": {"inline_keyboard": buttons},
+                })
+            if not sent or not sent.get("ok"):
+                await self._send(token, chat_id, caption, buttons)
+            task = asyncio.create_task(self._watch_order(token, chat_id, name, order_id))
+            self._launch_tasks.add(task)
+            task.add_done_callback(self._launch_tasks.discard)
             return
         self._state.pop(chat_id, None)
+
+    async def _watch_order(self, token: str, chat_id, name: str, order_id: str):
+        """Wait for the gateway to confirm the payment, then tell the user."""
+        webapp = _app()
+        site = load_config()["site_url"]
+        for _ in range(100):
+            await asyncio.sleep(8)
+            try:
+                result = await webapp.check_fund_order(order_id)
+            except Exception:
+                continue
+            status = str(result.get("status") or "")
+            if status == "paid":
+                await self._send(
+                    token, chat_id,
+                    f"✅ Payment mil gaya!\n\n+{_fmt_credits(result.get('credits'))} credits add ho gaye.\n"
+                    f"💰 Naya balance: {_fmt_credits(result.get('balance'))} credits",
+                    _user_keyboard(site),
+                )
+                await self._notify_admins(
+                    token,
+                    f"💳 Payment auto-approved\n\n{name} — +{_fmt_credits(result.get('credits'))} credits\n"
+                    f"Balance: {_fmt_credits(result.get('balance'))} credits",
+                )
+                return
+            if status in ("expired", "failed"):
+                await self._send(token, chat_id,
+                                 "⌛ Payment confirm nahi hua. Order band ho gaya.\n\nAdd Funds dobara try karo.",
+                                 _user_keyboard(site))
+                return
 
     async def _start_launch(self, token: str, chat_id, uid):
         name = _ensure_user(uid)
@@ -593,7 +626,7 @@ class TelegramBot:
         webapp = _app()
         site = load_config()["site_url"]
         st = webapp.load_fund()["settings"]
-        if not str(st.get("upi_id") or "").strip():
+        if not webapp._auto_gateway(st):
             await self._send(token, chat_id, "❌ Admin ne payment set nahi kiya. Admin se baat karo.", _user_keyboard(site))
             return
         self._state[chat_id] = {"step": "amount"}
@@ -636,7 +669,7 @@ class TelegramBot:
             await self._send(token, chat_id, "Sirf text commands chalti hain.", _user_keyboard(site))
             return
         state = self._state.get(chat_id) or {}
-        if not text.startswith("/") and state.get("step") in ("clan", "amount", "utr"):
+        if not text.startswith("/") and state.get("step") in ("clan", "amount"):
             await self._handle_input(token, chat_id, uid, text, state)
             return
         if text.startswith("/"):
@@ -815,6 +848,24 @@ class TelegramBot:
             return
         if data == "bal":
             await self._send(token, chat_id, _user_line(_ensure_user(uid)), _user_keyboard(site))
+            return
+        if data.startswith("fpchk:"):
+            order_id = data[6:].strip()
+            name = _ensure_user(uid)
+            result = await webapp.check_fund_order(order_id, name)
+            if result.get("status") == "paid":
+                await self._send(
+                    token, chat_id,
+                    f"✅ Payment mil gaya!\n\n+{_fmt_credits(result.get('credits'))} credits\n"
+                    f"💰 Naya balance: {_fmt_credits(result.get('balance'))} credits",
+                    _user_keyboard(site),
+                )
+            elif result.get("status") == "pending":
+                await self._send(token, chat_id, "⏳ Payment abhi confirm nahi hua. Thodi der baad check karo.",
+                                 _user_keyboard(site))
+            else:
+                await self._send(token, chat_id, f"❌ {result.get('error') or result.get('status') or 'Check failed'}",
+                                 _user_keyboard(site))
             return
         if data == "squads":
             await self._send(token, chat_id, _squads_text(_ensure_user(uid)), _user_keyboard(site))

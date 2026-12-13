@@ -455,6 +455,14 @@ button.adm-sm.danger{background:rgba(248,113,113,.1)!important;border-color:rgba
                 <div class="field" style="margin:0"><label>FamGateway API key (automatic UPI)</label><input id="fs-fg-api" type="password" placeholder="Paste the FamGateway API key" autocomplete="off"></div>
                 <div class="field" style="margin:0"><label>FamGateway URL</label><input id="fs-fg-url" type="text" value="https://famgateway.in"></div>
             </div>
+            <div class="eng-grid" style="grid-template-columns:1fr 1fr;margin-top:10px">
+                <div class="field" style="margin:0"><label>FamPay API key (automatic UPI)</label><input id="fs-fampay-api" type="password" placeholder="FAMPAY key" autocomplete="off"></div>
+                <div class="field" style="margin:0"><label>FamPay URL</label><input id="fs-fampay-url" type="text" value="https://www.ownerpanel.shop/fampay_api.php"></div>
+            </div>
+            <label style="display:flex;align-items:center;gap:8px;margin-top:10px;font-size:12px;color:#a9a79b;cursor:pointer">
+                <input id="fs-fampay-enabled" type="checkbox" checked style="width:16px;height:16px">
+                <span>FamPay UPI ON (used when the FamGateway key is empty)</span>
+            </label>
             <label style="display:flex;align-items:center;gap:8px;margin-top:10px;font-size:12px;color:#a9a79b;cursor:pointer">
                 <input id="fs-fg-enabled" type="checkbox" checked style="width:16px;height:16px">
                 <span>Automatic payment ON (credits are added after FamGateway confirms the payment)</span>
@@ -928,6 +936,12 @@ async function loadFundSettings(){
         document.getElementById("fs-fg-api").value = st.famgateway_api || "";
         document.getElementById("fs-fg-url").value = st.famgateway_url || "https://famgateway.in";
         document.getElementById("fs-fg-enabled").checked = st.famgateway_enabled !== false;
+        const fpApi = document.getElementById("fs-fampay-api");
+        if(fpApi) fpApi.value = st.fampay_api || "";
+        const fpUrl = document.getElementById("fs-fampay-url");
+        if(fpUrl) fpUrl.value = st.fampay_url || "https://www.ownerpanel.shop/fampay_api.php";
+        const fpEn = document.getElementById("fs-fampay-enabled");
+        if(fpEn) fpEn.checked = st.fampay_enabled !== false;
         const qRate = document.getElementById("qs-rate");
         if(qRate){
             qRate.value = Number(st.credit_rate) > 0 ? Number(st.credit_rate) : (Number(st.price) || 50) / Math.max(1, Number(st.credits) || 4);
@@ -986,7 +1000,10 @@ async function saveFundSettings(){
         min_amount: parseInt(document.getElementById("fs-min").value,10) || 1,
         famgateway_api: document.getElementById("fs-fg-api").value.trim(),
         famgateway_url: document.getElementById("fs-fg-url").value.trim() || "https://famgateway.in",
-        famgateway_enabled: document.getElementById("fs-fg-enabled").checked
+        famgateway_enabled: document.getElementById("fs-fg-enabled").checked,
+        fampay_api: (document.getElementById("fs-fampay-api") || {}).value ? document.getElementById("fs-fampay-api").value.trim() : undefined,
+        fampay_url: (document.getElementById("fs-fampay-url") || {}).value ? document.getElementById("fs-fampay-url").value.trim() : undefined,
+        fampay_enabled: document.getElementById("fs-fampay-enabled") ? document.getElementById("fs-fampay-enabled").checked : undefined
     };
     const msg = document.getElementById("fs-msg");
     msg.className = "msg";
