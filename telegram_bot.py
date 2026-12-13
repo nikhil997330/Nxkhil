@@ -533,28 +533,12 @@ class TelegramBot:
                 await self._send(token, chat_id, f"❌ Minimum Rs {min_amt} hai. Dobara likho.")
                 return
             name = _ensure_user(uid)
-            ready = [g for g in webapp.gateway_options(st) if g.get("ready")]
-            if not ready:
-                self._state.pop(chat_id, None)
-                await self._send(token, chat_id, "❌ Koi payment gateway on nahi hai. Admin se baat karo.",
+            self._state.pop(chat_id, None)
+            if not webapp.gateway_ready("fampay", st):
+                await self._send(token, chat_id, "❌ Payment gateway abhi on nahi hai. Admin se baat karo.",
                                  _user_keyboard(site))
                 return
-            if len(ready) > 1:
-                self._state[chat_id] = {"step": "choose_gw", "amount": amount}
-                rows = [[{"text": f"💳 {g['label']}", "callback_data": f"fgw:{g['name']}:{amount}"}] for g in ready]
-                rows.append([{"text": "❌ Cancel", "callback_data": "lq"}])
-                await self._send(
-                    token, chat_id,
-                    f"💸 Rs {amount} ka payment\n\nGateway chuno — dono alag hain:",
-                    rows,
-                )
-                return
-            self._state.pop(chat_id, None)
-            await self._make_order(token, chat_id, name, amount, ready[0]["name"])
-            return
-        if step == "choose_gw":
-            self._state.pop(chat_id, None)
-            await self._send(token, chat_id, "❌ Gateway chuno (buttons se).", _user_keyboard(site))
+            await self._make_order(token, chat_id, name, amount, "fampay")
             return
         self._state.pop(chat_id, None)
 

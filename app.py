@@ -550,7 +550,7 @@ def _fund_default() -> dict:
             "upi_id": "",
             "payee": "NXKHIL GLORY",
             "note": "Pay by any UPI app (FamPay, GPay, PhonePe, Paytm). Credits are added automatically after the payment.",
-            "famgateway_enabled": True,
+            "famgateway_enabled": False,
             "famgateway_api": "",
             "famgateway_url": "https://famgateway.in",
             "fampay_enabled": True,
@@ -937,39 +937,25 @@ async def _fampay_check_order(order_id: str) -> dict:
 
 
 def _auto_gateway(st: Optional[dict] = None) -> str:
-    """Which automatic gateway to use: 'famgateway', 'fampay' or ''.
-
-    FamGateway wins when its key is saved. FamPay has a key by default, so
-    automatic UPI works out of the box.
-    """
+    """The one automatic gateway: FamPay (OwnerPanel)."""
     st = st or load_fund()["settings"]
-    if st.get("famgateway_enabled", True):
-        key, _base = _fg_config()
-        if key:
-            return "famgateway"
-    if _fampay_on(st):
-        return "fampay"
-    return ""
+    return "fampay" if _fampay_on(st) else ""
 
 
 GATEWAY_LABELS = {"fampay": "FamPay", "famgateway": "FamGateway"}
 
 
 def gateway_ready(name: str, st: Optional[dict] = None) -> bool:
-    """Is this one gateway switched on and usable?"""
+    """Is the gateway switched on and usable?"""
     st = st or load_fund()["settings"]
-    if name == "fampay":
-        return _fampay_on(st)
-    if name == "famgateway":
-        return bool(st.get("famgateway_enabled", True)) and bool(_fg_config()[0])
-    return False
+    return _fampay_on(st) if name == "fampay" else False
 
 
 def gateway_options(st: Optional[dict] = None) -> list:
     """Ready gateways, each one separate, for buttons and choices."""
     st = st or load_fund()["settings"]
     return [{"name": name, "label": label, "ready": gateway_ready(name, st)}
-            for name, label in (("fampay", "FamPay"), ("famgateway", "FamGateway"))]
+            for name, label in (("fampay", "FamPay"),)]
 
 
 async def create_fund_order(username: str, amount, tg_bot_token: str = "", tg_chat_id: str = "",
@@ -4670,8 +4656,8 @@ async def api_fund_info(request):
         "requests": mine[:20],
         "orders": orders[:10],
         "famgateway": {
-            "enabled": bool(st.get("famgateway_enabled", True)),
-            "ready": bool(fg_key) or _fampay_on(st),
+            "enabled": False,
+            "ready": False,
         },
         "fampay": {
             "enabled": bool(st.get("fampay_enabled", True)),

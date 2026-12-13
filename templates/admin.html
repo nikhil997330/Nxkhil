@@ -383,7 +383,7 @@ button.adm-sm.danger{background:rgba(248,113,113,.1)!important;border-color:rgba
 
                 <div class="card" id="userprice"><div class="card-head"><div class="card-ic"><i class="fa-solid fa-tag"></i></div><div class="card-title">User Price (Lower Price for One User)</div></div><div class="card-body"><div class="info"><i class="fa-solid fa-circle-info"></i><div>Give one user a lower price per credit. He pays less for the same credits. Enter 0 to go back to the default price.</div></div><div class="eng-grid"><div class="field"><label>Username</label><input id="up-user" type="text" placeholder="username"></div><div class="field"><label>Price for 1 credit (₹)</label><input id="up-rate" type="number" min="0" step="0.1" value="0"></div></div><button class="btn btn-gold" style="width:100%;justify-content:center" type="button" onclick="saveUserRate()"><i class="fa-solid fa-tag"></i> Save user price</button><div id="up-msg" class="msg"></div></div></div>
 <div class="card" id="api"><div class="card-head"><div class="card-ic"><i class="fa-solid fa-code"></i></div><div class="card-title">Reseller API</div></div><div class="card-body"><div class="info"><i class="fa-solid fa-circle-info"></i><div>Users make API keys in Dashboard &rarr; API. A partner site can then launch bots with that key. Every launch takes credits from the key owner's account. Revoke a key to stop it at once.</div></div><label style="display:flex;align-items:center;gap:8px;margin-top:6px;font-size:12px;color:#a9a79b;cursor:pointer"><input id="api-enabled" type="checkbox" checked style="width:16px;height:16px"><span>API ON</span></label><button class="btn btn-gold" style="width:100%;justify-content:center;margin-top:10px" type="button" onclick="saveApiEnabled()"><i class="fa-solid fa-floppy-disk"></i> Save API switch</button><div id="api-admin-list" style="margin-top:12px"></div><div id="api-msg-admin" class="msg"></div></div></div>
-<div class="card" id="quickfund"><div class="card-head"><div class="card-ic"><i class="fa-solid fa-tags"></i></div><div class="card-title">Price &amp; FamGateway (Quick Edit)</div></div><div class="card-body"><div class="eng-grid"><div class="field"><label>Price per credit (₹)</label><input id="qs-rate" type="number" min="0.01" step="0.1" value="12.5"></div><div class="field"><label>Minimum deposit (Rs)</label><input id="qs-min" type="number" min="1" value="1"></div></div><div class="field"><label>FamGateway API key</label><input id="qs-fg-api" type="password" placeholder="Paste FAMGATEWAY key" autocomplete="off"></div><div class="field"><label>FamGateway URL</label><input id="qs-fg-url" type="text" value="https://famgateway.in"></div><label style="display:flex;align-items:center;gap:8px;margin-top:6px;font-size:12px;color:#a9a79b;cursor:pointer"><input id="qs-fg-en" type="checkbox" checked style="width:16px;height:16px"><span>Automatic UPI ON</span></label><button class="btn btn-gold" style="width:100%;justify-content:center;margin-top:10px" type="button" onclick="saveQuickFund()"><i class="fa-solid fa-floppy-disk"></i> Save price &amp; gateway</button><div id="qs-msg" class="msg"></div><div id="qs-status" style="font-size:11.5px;color:#a9a79b;margin-top:6px"></div></div></div>
+<div class="card" id="quickfund"><div class="card-head"><div class="card-ic"><i class="fa-solid fa-tags"></i></div><div class="card-title">Price &amp; FamPay (Quick Edit)</div></div><div class="card-body"><div class="eng-grid"><div class="field"><label>Price per credit (₹)</label><input id="qs-rate" type="number" min="0.01" step="0.1" value="12.5"></div><div class="field"><label>Minimum deposit (Rs)</label><input id="qs-min" type="number" min="1" value="1"></div></div><div class="field"><label>FamPay API key</label><input id="qs-fp-api" type="password" placeholder="FAMPAY key" autocomplete="off"></div><div class="field"><label>FamPay URL</label><input id="qs-fp-url" type="text" value="https://www.ownerpanel.shop/fampay_api.php"></div><label style="display:flex;align-items:center;gap:8px;margin-top:6px;font-size:12px;color:#a9a79b;cursor:pointer"><input id="qs-fp-en" type="checkbox" checked style="width:16px;height:16px"><span>FamPay UPI ON</span></label><button class="btn btn-gold" style="width:100%;justify-content:center;margin-top:10px" type="button" onclick="saveQuickFund()"><i class="fa-solid fa-floppy-disk"></i> Save price &amp; gateway</button><div id="qs-msg" class="msg"></div><div id="qs-status" style="font-size:11.5px;color:#a9a79b;margin-top:6px"></div></div></div>
 <div class="card" id="telegram"><div class="card-head"><div class="card-ic"><i class="fa-solid fa-paper-plane"></i></div><div class="card-title">Telegram Bot</div></div><div class="card-body"><div class="info"><i class="fa-solid fa-circle-info"></i><div>Paste the BotFather token here. The bot runs from this website, so you do not need another server. Get your Telegram ID: open the bot and send /id. Users see only Launch Bot and Add Funds. Admin gets full access.</div></div><div class="field"><label>Bot Token</label><input id="tg-token" type="password" placeholder="123456:ABC..." autocomplete="off"></div><div class="eng-grid"><div class="field"><label>Admin Telegram ID(s)</label><input id="tg-admins" type="text" placeholder="123456789, 987654321"></div><div class="field"><label>Website link</label><input id="tg-site" type="text" value="https://nxkhil-production.up.railway.app"></div></div><label style="display:flex;align-items:center;gap:8px;margin-top:6px;font-size:12px;color:#a9a79b;cursor:pointer"><input id="tg-en" type="checkbox" checked style="width:16px;height:16px"><span>Bot ON</span></label><button class="btn btn-gold" style="width:100%;justify-content:center;margin-top:10px" type="button" onclick="saveTelegram()"><i class="fa-solid fa-floppy-disk"></i> Save bot settings</button><div id="tg-msg" class="msg"></div><div id="tg-status" style="font-size:11.5px;color:#a9a79b;margin-top:6px"></div></div></div>
         <div class="card" id="engine">
             <div class="card-head"><div class="card-ic"><i class="fa-solid fa-sliders"></i></div><div class="card-title">Engine Live Tuning</div></div>
@@ -452,25 +452,14 @@ button.adm-sm.danger{background:rgba(248,113,113,.1)!important;border-color:rgba
                 <div class="field" style="margin:0"><label>Note for users</label><input id="fs-note" type="text" placeholder="Pay then send UTR"></div>
             </div>
             <div style="margin-top:16px;padding:10px 12px;border:1px solid rgba(236,208,132,.25);border-radius:10px;background:rgba(236,208,132,.04)">
-                <div style="font-size:13px;font-weight:700;color:#ecd084;margin-bottom:8px">💚 Gateway 1 — FamPay</div>
+                <div style="font-size:13px;font-weight:700;color:#ecd084;margin-bottom:8px">💚 Payment Gateway — FamPay (automatic UPI)</div>
                 <div class="eng-grid" style="grid-template-columns:1fr 1fr">
                     <div class="field" style="margin:0"><label>FamPay API key</label><input id="fs-fampay-api" type="password" placeholder="FAMPAY key" autocomplete="off"></div>
                     <div class="field" style="margin:0"><label>FamPay URL</label><input id="fs-fampay-url" type="text" value="https://www.ownerpanel.shop/fampay_api.php"></div>
                 </div>
                 <label style="display:flex;align-items:center;gap:8px;margin-top:10px;font-size:12px;color:#a9a79b;cursor:pointer">
                     <input id="fs-fampay-enabled" type="checkbox" checked style="width:16px;height:16px">
-                    <span>FamPay ON — user ko "Pay with FamPay" button dikhega</span>
-                </label>
-            </div>
-            <div style="margin-top:10px;padding:10px 12px;border:1px solid rgba(255,255,255,.14);border-radius:10px;background:rgba(255,255,255,.02)">
-                <div style="font-size:13px;font-weight:700;color:#cfcabb;margin-bottom:8px">🏦 Gateway 2 — FamGateway (optional)</div>
-                <div class="eng-grid" style="grid-template-columns:1fr 1fr">
-                    <div class="field" style="margin:0"><label>FamGateway API key</label><input id="fs-fg-api" type="password" placeholder="Paste the FamGateway API key" autocomplete="off"></div>
-                    <div class="field" style="margin:0"><label>FamGateway URL</label><input id="fs-fg-url" type="text" value="https://famgateway.in"></div>
-                </div>
-                <label style="display:flex;align-items:center;gap:8px;margin-top:10px;font-size:12px;color:#a9a79b;cursor:pointer">
-                    <input id="fs-fg-enabled" type="checkbox" checked style="width:16px;height:16px">
-                    <span>FamGateway ON — alag "Pay with FamGateway" button dikhega</span>
+                    <span>FamPay ON — credits payment ke baad apne aap add honge</span>
                 </label>
             </div>
             <div id="fs-fg-status" style="margin-top:10px;font-size:12px;line-height:1.6;color:#a9a79b"></div>
@@ -939,9 +928,6 @@ async function loadFundSettings(){
         document.getElementById("fs-upi").value = st.upi_id || "";
         document.getElementById("fs-payee").value = st.payee || "NXKHIL GLORY";
         document.getElementById("fs-note").value = st.note || "";
-        document.getElementById("fs-fg-api").value = st.famgateway_api || "";
-        document.getElementById("fs-fg-url").value = st.famgateway_url || "https://famgateway.in";
-        document.getElementById("fs-fg-enabled").checked = st.famgateway_enabled !== false;
         const fpApi = document.getElementById("fs-fampay-api");
         if(fpApi) fpApi.value = st.fampay_api || "";
         const fpUrl = document.getElementById("fs-fampay-url");
@@ -952,26 +938,26 @@ async function loadFundSettings(){
         if(qRate){
             qRate.value = Number(st.credit_rate) > 0 ? Number(st.credit_rate) : (Number(st.price) || 50) / Math.max(1, Number(st.credits) || 4);
             document.getElementById("qs-min").value = st.min_amount || 1;
-            document.getElementById("qs-fg-api").value = st.famgateway_api || "";
-            document.getElementById("qs-fg-url").value = st.famgateway_url || "https://famgateway.in";
-            document.getElementById("qs-fg-en").checked = st.famgateway_enabled !== false;
+            const qApi = document.getElementById("qs-fp-api");
+            if(qApi) qApi.value = st.fampay_api || "";
+            const qUrl = document.getElementById("qs-fp-url");
+            if(qUrl) qUrl.value = st.fampay_url || "https://www.ownerpanel.shop/fampay_api.php";
+            const qEn = document.getElementById("qs-fp-en");
+            if(qEn) qEn.checked = st.fampay_enabled !== false;
             const qst = document.getElementById("qs-status");
-            if(qst) qst.innerText = (st.famgateway_api && String(st.famgateway_api).trim()) ? "FamGateway key saved." : "FamGateway key not set yet.";
+            if(qst) qst.innerText = (st.fampay_enabled !== false && String(st.fampay_api || "").trim()) ? "FamPay ready." : "FamPay is off or has no key.";
         }
         const rate = Number(st.credit_rate) > 0 ? Number(st.credit_rate) : (Number(st.price) || 50) / Math.max(1, Number(st.credits) || 4);
         document.getElementById("fs-rate").value = rate;
         document.getElementById("fs-min").value = st.min_amount || 1;
         const rh = document.getElementById("fs-rate-hint");
         if(rh) rh.value = `Rs ${Math.round(rate*400)/100} = 4 credits, Rs ${Math.round(rate*800)/100} = 8 credits`;
-        const keySet = !!(st.famgateway_api && String(st.famgateway_api).trim());
+        const fpReady = !!(st.fampay_enabled !== false && String(st.fampay_api || "").trim());
         const fgSt = document.getElementById("fs-fg-status");
         if(fgSt){
-            const on = st.famgateway_enabled !== false;
-            const col = keySet && on ? "#9fdfae" : "#ecd084";
-            const txt = !keySet ? "API key not set. Automatic UPI is off for users." : (!on ? "API key is saved, but automatic payment is switched OFF." : "API key is saved. Automatic UPI is ready.");
-            const fpReady = !!(st.fampay_enabled !== false && String(st.fampay_api || "").trim());
-            const fpTxt = fpReady ? "FamPay ready — users see the FamPay button." : "FamPay is off or has no key.";
-            fgSt.innerHTML = `<b style="color:#9fdfae">FamPay:</b> ${fpTxt}<br><b style="color:${col}">FamGateway:</b> ${txt}<br>Dono gateway alag buttons hain. Minimum deposit: Rs ${st.min_amount || 1}.`;
+            const col = fpReady ? "#9fdfae" : "#ecd084";
+            const txt = fpReady ? "FamPay ON — users ko QR milega, credits apne aap add honge." : "FamPay off hai ya key nahi hai.";
+            fgSt.innerHTML = `<b style="color:${col}">Status: ${txt}</b><br>Minimum deposit: Rs ${st.min_amount || 1}.`;
         }
         const box = document.getElementById("fund-box");
         const reqs = d.requests || [];
@@ -1006,9 +992,7 @@ async function saveFundSettings(){
         note: document.getElementById("fs-note").value.trim(),
         credit_rate: parseFloat(document.getElementById("fs-rate").value) || 0,
         min_amount: parseInt(document.getElementById("fs-min").value,10) || 1,
-        famgateway_api: document.getElementById("fs-fg-api").value.trim(),
-        famgateway_url: document.getElementById("fs-fg-url").value.trim() || "https://famgateway.in",
-        famgateway_enabled: document.getElementById("fs-fg-enabled").checked,
+
         fampay_api: (document.getElementById("fs-fampay-api") || {}).value ? document.getElementById("fs-fampay-api").value.trim() : undefined,
         fampay_url: (document.getElementById("fs-fampay-url") || {}).value ? document.getElementById("fs-fampay-url").value.trim() : undefined,
         fampay_enabled: document.getElementById("fs-fampay-enabled") ? document.getElementById("fs-fampay-enabled").checked : undefined
@@ -1029,9 +1013,9 @@ async function saveQuickFund(){
         min_amount: parseInt(document.getElementById("qs-min").value,10) || 1,
         upi_id: (document.getElementById("fs-upi") || {}).value || "",
         payee: ((document.getElementById("fs-payee") || {}).value || "").trim() || "NXKHIL GLORY",
-        famgateway_api: document.getElementById("qs-fg-api").value.trim(),
-        famgateway_url: document.getElementById("qs-fg-url").value.trim() || "https://famgateway.in",
-        famgateway_enabled: document.getElementById("qs-fg-en").checked
+        fampay_api: document.getElementById("qs-fp-api").value.trim(),
+        fampay_url: document.getElementById("qs-fp-url").value.trim() || "https://www.ownerpanel.shop/fampay_api.php",
+        fampay_enabled: document.getElementById("qs-fp-en").checked
     };
     const msg = document.getElementById("qs-msg");
     msg.className = "msg";
