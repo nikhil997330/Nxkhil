@@ -532,44 +532,67 @@ class TelegramBot:
             if amount < min_amt:
                 await self._send(token, chat_id, f"❌ Minimum Rs {min_amt} hai. Dobara likho.")
                 return
-            self._state.pop(chat_id, None)
             name = _ensure_user(uid)
-            if not webapp._auto_gateway(st):
-                await self._send(token, chat_id, "❌ Automatic payment abhi band hai. Admin se baat karo.",
+            ready = [g for g in webapp.gateway_options(st) if g.get("ready")]
+            if not ready:
+                self._state.pop(chat_id, None)
+                await self._send(token, chat_id, "❌ Koi payment gateway on nahi hai. Admin se baat karo.",
                                  _user_keyboard(site))
                 return
-            result = await webapp.create_fund_order(name, amount, token, chat_id)
-            if not result.get("ok"):
-                await self._send(token, chat_id, f"❌ {result.get('error') or 'Payment order failed'}",
-                                 _user_keyboard(site))
+            if len(ready) > 1:
+                self._state[chat_id] = {"step": "choose_gw", "amount": amount}
+                rows = [[{"text": f"💳 {g['label']}", "callback_data": f"fgw:{g['name']}:{amount}"}] for g in ready]
+                rows.append([{"text": "❌ Cancel", "callback_data": "lq"}])
+                await self._send(
+                    token, chat_id,
+                    f"💸 Rs {amount} ka payment\n\nGateway chuno — dono alag hain:",
+                    rows,
+                )
                 return
-            order_id = str(result.get("order_id") or "")
-            credits = _fmt_credits(result.get("credits"))
-            caption = (
-                f"💸 Rs {amount} ka payment\n\n"
-                f"🤖 {credits} credits milenge\n"
-                f"💰 Abhi balance: {_fmt_credits((webapp.load_users().get(name) or {}).get('credits', 0))} credits\n\n"
-                "QR scan karke ya link se pay karo. Payment ke baad credits apne aap add ho jayenge."
-            )
-            buttons = []
-            pay_url = str(result.get("checkout_url") or "")
-            if pay_url.startswith("http"):
-                buttons.append([{"text": "💳 Pay karo", "url": pay_url}])
-            buttons.append([{"text": "✅ Payment check karo", "callback_data": f"fpchk:{order_id}"}])
-            qr_url = str(result.get("qr_url") or "")
-            sent = None
-            if qr_url.startswith("http"):
-                sent = await self._api(token, "sendPhoto", {
-                    "chat_id": chat_id, "photo": qr_url, "caption": caption[:1000],
-                    "reply_markup": {"inline_keyboard": buttons},
-                })
-            if not sent or not sent.get("ok"):
-                await self._send(token, chat_id, caption, buttons)
-            task = asyncio.create_task(self._watch_order(token, chat_id, name, order_id))
-            self._launch_tasks.add(task)
-            task.add_done_callback(self._launch_tasks.discard)
+            self._state.pop(chat_id, None)
+            await self._make_order(token, chat_id, name, amount, ready[0]["name"])
+            return
+        if step == "choose_gw":
+            self._state.pop(chat_id, None)
+            await self._send(token, chat_id, "❌ Gateway chuno (buttons se).", _user_keyboard(site))
             return
         self._state.pop(chat_id, None)
+
+    async def _make_order(self, token: str, chat_id, name: str, amount: int, gateway: str):
+        """Create the payment order on one gateway and show the QR."""
+        webapp = _app()
+        result = await webapp.create_fund_order(name, amount, token, chat_id, gateway=gateway)
+        if not result.get("ok"):
+            await self._send(token, chat_id, f"❌ {result.get('error') or 'Payment order failed'}",
+                             _user_keyboard(load_config()["site_url"]))
+            return
+        order_id = str(result.get("order_id") or "")
+        credits = _fmt_credits(result.get("credits"))
+        label = str(result.get("gateway") or gateway)
+        label = "FamPay" if label == "fampay" else "FamGateway"
+        caption = (
+            f"💸 Rs {amount} ka payment — {label}\n\n"
+            f"🤖 {credits} credits milenge\n"
+            f"💰 Abhi balance: {_fmt_credits((webapp.load_users().get(name) or {}).get('credits', 0))} credits\n\n"
+            "QR scan karke ya link se pay karo. Payment ke baad credits apne aap add ho jayenge."
+        )
+        buttons = []
+        pay_url = str(result.get("checkout_url") or "")
+        if pay_url.startswith("http"):
+            buttons.append([{"text": "💳 Pay karo", "url": pay_url}])
+        buttons.append([{"text": "✅ Payment check karo", "callback_data": f"fpchk:{order_id}"}])
+        qr_url = str(result.get("qr_url") or "")
+        sent = None
+        if qr_url.startswith("http"):
+            sent = await self._api(token, "sendPhoto", {
+                "chat_id": chat_id, "photo": qr_url, "caption": caption[:1000],
+                "reply_markup": {"inline_keyboard": buttons},
+            })
+        if not sent or not sent.get("ok"):
+            await self._send(token, chat_id, caption, buttons)
+        task = asyncio.create_task(self._watch_order(token, chat_id, name, order_id))
+        self._launch_tasks.add(task)
+        task.add_done_callback(self._launch_tasks.discard)
 
     async def _watch_order(self, token: str, chat_id, name: str, order_id: str):
         """Wait for the gateway to confirm the payment, then tell the user."""
@@ -669,7 +692,7 @@ class TelegramBot:
             await self._send(token, chat_id, "Sirf text commands chalti hain.", _user_keyboard(site))
             return
         state = self._state.get(chat_id) or {}
-        if not text.startswith("/") and state.get("step") in ("clan", "amount"):
+        if not text.startswith("/") and state.get("step") in ("clan", "amount", "choose_gw"):
             await self._handle_input(token, chat_id, uid, text, state)
             return
         if text.startswith("/"):
@@ -873,6 +896,27 @@ class TelegramBot:
         if data == "lq":
             self._state.pop(chat_id, None)
             await self._send(token, chat_id, "❌ Cancel ho gaya.", _user_keyboard(site))
+            return
+        if data.startswith("fgw:"):
+            parts = data.split(":")
+            if len(parts) != 3:
+                await self._send(token, chat_id, "❌ Gateway galat hai.", _user_keyboard(site))
+                return
+            state = self._state.pop(chat_id, None) or {}
+            if state.get("step") != "choose_gw":
+                await self._send(token, chat_id, "Ye payment purana ho gaya. /addfunds dobara bhejo.",
+                                 _user_keyboard(site))
+                return
+            gw = parts[1].strip().lower()
+            try:
+                amount = int(parts[2])
+            except ValueError:
+                amount = int(state.get("amount") or 0)
+            if gw not in ("fampay", "famgateway") or amount <= 0:
+                await self._send(token, chat_id, "❌ Gateway galat hai.", _user_keyboard(site))
+                return
+            name = _ensure_user(uid)
+            await self._make_order(token, chat_id, name, amount, gw)
             return
         if data.startswith("lreg:"):
             code = data[5:].strip().upper()

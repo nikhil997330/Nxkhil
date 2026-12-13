@@ -451,22 +451,28 @@ button.adm-sm.danger{background:rgba(248,113,113,.1)!important;border-color:rgba
                 <div class="field" style="margin:0"><label>Payee name</label><input id="fs-payee" type="text" value="NXKHIL GLORY"></div>
                 <div class="field" style="margin:0"><label>Note for users</label><input id="fs-note" type="text" placeholder="Pay then send UTR"></div>
             </div>
-            <div class="eng-grid" style="grid-template-columns:1fr 1fr;margin-top:10px">
-                <div class="field" style="margin:0"><label>FamGateway API key (automatic UPI)</label><input id="fs-fg-api" type="password" placeholder="Paste the FamGateway API key" autocomplete="off"></div>
-                <div class="field" style="margin:0"><label>FamGateway URL</label><input id="fs-fg-url" type="text" value="https://famgateway.in"></div>
+            <div style="margin-top:16px;padding:10px 12px;border:1px solid rgba(236,208,132,.25);border-radius:10px;background:rgba(236,208,132,.04)">
+                <div style="font-size:13px;font-weight:700;color:#ecd084;margin-bottom:8px">💚 Gateway 1 — FamPay</div>
+                <div class="eng-grid" style="grid-template-columns:1fr 1fr">
+                    <div class="field" style="margin:0"><label>FamPay API key</label><input id="fs-fampay-api" type="password" placeholder="FAMPAY key" autocomplete="off"></div>
+                    <div class="field" style="margin:0"><label>FamPay URL</label><input id="fs-fampay-url" type="text" value="https://www.ownerpanel.shop/fampay_api.php"></div>
+                </div>
+                <label style="display:flex;align-items:center;gap:8px;margin-top:10px;font-size:12px;color:#a9a79b;cursor:pointer">
+                    <input id="fs-fampay-enabled" type="checkbox" checked style="width:16px;height:16px">
+                    <span>FamPay ON — user ko "Pay with FamPay" button dikhega</span>
+                </label>
             </div>
-            <div class="eng-grid" style="grid-template-columns:1fr 1fr;margin-top:10px">
-                <div class="field" style="margin:0"><label>FamPay API key (automatic UPI)</label><input id="fs-fampay-api" type="password" placeholder="FAMPAY key" autocomplete="off"></div>
-                <div class="field" style="margin:0"><label>FamPay URL</label><input id="fs-fampay-url" type="text" value="https://www.ownerpanel.shop/fampay_api.php"></div>
+            <div style="margin-top:10px;padding:10px 12px;border:1px solid rgba(255,255,255,.14);border-radius:10px;background:rgba(255,255,255,.02)">
+                <div style="font-size:13px;font-weight:700;color:#cfcabb;margin-bottom:8px">🏦 Gateway 2 — FamGateway (optional)</div>
+                <div class="eng-grid" style="grid-template-columns:1fr 1fr">
+                    <div class="field" style="margin:0"><label>FamGateway API key</label><input id="fs-fg-api" type="password" placeholder="Paste the FamGateway API key" autocomplete="off"></div>
+                    <div class="field" style="margin:0"><label>FamGateway URL</label><input id="fs-fg-url" type="text" value="https://famgateway.in"></div>
+                </div>
+                <label style="display:flex;align-items:center;gap:8px;margin-top:10px;font-size:12px;color:#a9a79b;cursor:pointer">
+                    <input id="fs-fg-enabled" type="checkbox" checked style="width:16px;height:16px">
+                    <span>FamGateway ON — alag "Pay with FamGateway" button dikhega</span>
+                </label>
             </div>
-            <label style="display:flex;align-items:center;gap:8px;margin-top:10px;font-size:12px;color:#a9a79b;cursor:pointer">
-                <input id="fs-fampay-enabled" type="checkbox" checked style="width:16px;height:16px">
-                <span>FamPay UPI ON (used when the FamGateway key is empty)</span>
-            </label>
-            <label style="display:flex;align-items:center;gap:8px;margin-top:10px;font-size:12px;color:#a9a79b;cursor:pointer">
-                <input id="fs-fg-enabled" type="checkbox" checked style="width:16px;height:16px">
-                <span>Automatic payment ON (credits are added after FamGateway confirms the payment)</span>
-            </label>
             <div id="fs-fg-status" style="margin-top:10px;font-size:12px;line-height:1.6;color:#a9a79b"></div>
             <div class="msg" id="fs-msg"></div>
         </div>
@@ -963,7 +969,9 @@ async function loadFundSettings(){
             const on = st.famgateway_enabled !== false;
             const col = keySet && on ? "#9fdfae" : "#ecd084";
             const txt = !keySet ? "API key not set. Automatic UPI is off for users." : (!on ? "API key is saved, but automatic payment is switched OFF." : "API key is saved. Automatic UPI is ready.");
-            fgSt.innerHTML = `<b style="color:${col}">FamGateway status: ${txt}</b><br>Get the key from famgateway.in (Dashboard &gt; API). Paste it in the box above, then press Save plan. Minimum deposit for users: Rs ${st.min_amount || 1}.`;
+            const fpReady = !!(st.fampay_enabled !== false && String(st.fampay_api || "").trim());
+            const fpTxt = fpReady ? "FamPay ready — users see the FamPay button." : "FamPay is off or has no key.";
+            fgSt.innerHTML = `<b style="color:#9fdfae">FamPay:</b> ${fpTxt}<br><b style="color:${col}">FamGateway:</b> ${txt}<br>Dono gateway alag buttons hain. Minimum deposit: Rs ${st.min_amount || 1}.`;
         }
         const box = document.getElementById("fund-box");
         const reqs = d.requests || [];

@@ -952,8 +952,32 @@ def _auto_gateway(st: Optional[dict] = None) -> str:
     return ""
 
 
-async def create_fund_order(username: str, amount, tg_bot_token: str = "", tg_chat_id: str = "") -> dict:
-    """Make one automatic UPI order (web + Telegram). No UTR is needed."""
+GATEWAY_LABELS = {"fampay": "FamPay", "famgateway": "FamGateway"}
+
+
+def gateway_ready(name: str, st: Optional[dict] = None) -> bool:
+    """Is this one gateway switched on and usable?"""
+    st = st or load_fund()["settings"]
+    if name == "fampay":
+        return _fampay_on(st)
+    if name == "famgateway":
+        return bool(st.get("famgateway_enabled", True)) and bool(_fg_config()[0])
+    return False
+
+
+def gateway_options(st: Optional[dict] = None) -> list:
+    """Ready gateways, each one separate, for buttons and choices."""
+    st = st or load_fund()["settings"]
+    return [{"name": name, "label": label, "ready": gateway_ready(name, st)}
+            for name, label in (("fampay", "FamPay"), ("famgateway", "FamGateway"))]
+
+
+async def create_fund_order(username: str, amount, tg_bot_token: str = "", tg_chat_id: str = "",
+                            gateway: str = "") -> dict:
+    """Make one automatic UPI order (web + Telegram). No UTR is needed.
+
+    ``gateway`` picks FamPay or FamGateway. Empty means the first ready one.
+    """
     data = load_fund()
     st = data["settings"]
     users = load_users()
@@ -965,9 +989,12 @@ async def create_fund_order(username: str, amount, tg_bot_token: str = "", tg_ch
     min_amt = _fund_min_amount(st)
     if amount < min_amt:
         return {"ok": False, "error": f"Minimum deposit is Rs {min_amt}"}
-    gateway = _auto_gateway(st)
-    if not gateway:
-        return {"ok": False, "error": "Automatic payment is off. Contact admin."}
+    wanted = str(gateway or "").strip().lower()
+    if wanted not in GATEWAY_LABELS:
+        wanted = _auto_gateway(st)
+    if not wanted or not gateway_ready(wanted, st):
+        return {"ok": False, "error": f"{GATEWAY_LABELS.get(wanted, 'Automatic')} payment is off. Contact admin."}
+    gateway = wanted
     credits = _fund_credits_for(amount, st, user)
     if gateway == "famgateway":
         res = await _fg_create_order(amount, str(username), str(user.get("phone") or ""),
@@ -4647,9 +4674,10 @@ async def api_fund_info(request):
             "ready": bool(fg_key) or _fampay_on(st),
         },
         "fampay": {
-            "enabled": _fampay_on(st),
-            "ready": bool(_fampay_config()[0]),
+            "enabled": bool(st.get("fampay_enabled", True)),
+            "ready": _fampay_on(st),
         },
+        "gateways": gateway_options(st),
         "credit_rate": rate,
         "default_rate": _fund_rate(st),
         "custom_rate": bool(user.get("credit_rate")),
@@ -4800,9 +4828,10 @@ async def api_fund_fg_create(request):
             amount = int(float(raw_amount))
         except (TypeError, ValueError):
             amount = 0
-    if not _auto_gateway(st):
+    gateway = str(body.get("gateway") or "").strip().lower()
+    if not _auto_gateway(st) and not gateway:
         return aiohttp.web.json_response({"ok": False, "error": "Automatic payment is off. Contact admin."})
-    result = await create_fund_order(s["username"], amount)
+    result = await create_fund_order(s["username"], amount, gateway=gateway)
     if not result.get("ok"):
         return aiohttp.web.json_response(result)
     return aiohttp.web.json_response(result)

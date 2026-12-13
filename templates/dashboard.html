@@ -542,7 +542,8 @@ button:disabled{opacity:.5;cursor:not-allowed}
         <div class="fund-note" id="fund-note"></div>
         <div class="field" style="margin:12px 0"><label>Amount to deposit (INR)</label><input id="fund-amount" type="number" min="1" step="1" value="50" inputmode="numeric" oninput="updateFundAmount()"><div id="fund-amount-hint" style="font-size:12px;color:#a9a79b;margin-top:6px"></div></div>
         <div id="fund-fg-wrap" style="margin:12px 0;display:none">
-            <button class="launch-btn" type="button" id="fund-fg-btn" onclick="startFamGateway()"><i class="fa-solid fa-bolt"></i><span id="fund-fg-text">Pay now (credits come automatically)</span></button>
+            <button class="launch-btn" type="button" id="fund-fp-btn" onclick="startGateway('fampay')" style="margin-bottom:8px;display:none"><i class="fa-solid fa-bolt"></i><span id="fund-fp-text">Pay with FamPay</span></button>
+            <button class="launch-btn" type="button" id="fund-fg-btn" onclick="startGateway('famgateway')" style="margin-bottom:8px;display:none"><i class="fa-solid fa-bolt"></i><span id="fund-fg-text">Pay with FamGateway</span></button>
             <div id="fund-fg-msg" class="msg"></div>
             <div id="fund-qr-box" style="display:none;text-align:center;margin:12px 0 4px">
                 <div style="display:inline-block;background:#fff;border-radius:14px;padding:10px"><img id="fund-qr-img" alt="UPI QR code" style="display:none;width:210px;height:210px;object-fit:contain"><div id="fund-qr-code" style="display:none"></div></div>
@@ -2021,13 +2022,22 @@ function renderFundInfo(d){
     const note = document.getElementById("fund-note");
     if(note) note.innerText = st.note || "";
     const fg = d.famgateway || {};
+    const fp = d.fampay || {};
     const fgOn = !!(fg.enabled && fg.ready);
+    const fpOn = !!(fp.enabled && fp.ready);
+    const anyOn = fgOn || fpOn;
     const fgWrap = document.getElementById("fund-fg-wrap");
-    if(fgWrap) fgWrap.style.display = fgOn ? "block" : "none";
+    if(fgWrap) fgWrap.style.display = anyOn ? "block" : "none";
+    const fgBtn = document.getElementById("fund-fg-btn");
+    if(fgBtn) fgBtn.style.display = fgOn ? "block" : "none";
+    const fpBtn = document.getElementById("fund-fp-btn");
+    if(fpBtn) fpBtn.style.display = fpOn ? "block" : "none";
     const manualBlock = document.getElementById("fund-manual-block");
-    if(manualBlock) manualBlock.style.display = fgOn ? "none" : "block";
+    if(manualBlock) manualBlock.style.display = anyOn ? "none" : "block";
     const fgText = document.getElementById("fund-fg-text");
-    if(fgText) fgText.innerText = `Pay \u20b9${st.price} \u00b7 get ${st.credits} credits`;
+    if(fgText) fgText.innerText = `Pay \u20b9${st.price} \u00b7 get ${st.credits} credits (FamGateway)`;
+    const fpText = document.getElementById("fund-fp-text");
+    if(fpText) fpText.innerText = `Pay \u20b9${st.price} \u00b7 get ${st.credits} credits (FamPay)`;
     const upi = document.getElementById("fund-upi");
     if(upi) upi.value = st.upi_id || "";
     const pay = document.getElementById("fund-pay-link");
@@ -2065,7 +2075,9 @@ function updateFundAmount(){
     const hint = document.getElementById("fund-amount-hint");
     if(hint) hint.innerText = "You get " + fmtCr(credits) + " credits. Minimum " + _fundMin + " rupee; any bigger amount is allowed.";
     const fgText = document.getElementById("fund-fg-text");
-    if(fgText) fgText.innerText = "Pay " + amount + " rupees, get " + fmtCr(credits) + " credits";
+    if(fgText) fgText.innerText = "Pay " + amount + " rupees, get " + fmtCr(credits) + " credits (FamGateway)";
+    const fpText = document.getElementById("fund-fp-text");
+    if(fpText) fpText.innerText = "Pay " + amount + " rupees, get " + fmtCr(credits) + " credits (FamPay)";
     const pay = document.getElementById("fund-pay-link");
     const payTxt = document.getElementById("fund-pay-text");
     if(pay && _fundSt && _fundSt.upi_id){
@@ -2106,14 +2118,15 @@ async function submitFundRequest(){
 // FamGateway automatic payment
 let _fgTimer = null;
 function stopFgTimer(){ if(_fgTimer){ clearInterval(_fgTimer); _fgTimer = null; } }
-async function startFamGateway(){
+async function startFamGateway(){ return startGateway(""); }
+async function startGateway(gateway){
     const msg = document.getElementById("fund-fg-msg");
     if(msg){ msg.className = "msg"; msg.innerText = "Creating payment order..."; }
     stopFgTimer();
     hideFundQr();
     try{
         const amount = parseInt(document.getElementById("fund-amount").value, 10) || 0;
-        const r = await fetch("/api/fund/famgateway/create", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({amount})});
+        const r = await fetch("/api/fund/famgateway/create", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({amount, gateway})});
         const d = await r.json();
         if(!d.ok){ if(msg){ msg.className="msg err"; msg.innerText = "\u274c " + (d.error || "Failed"); } return; }
         const shown = showFundQr(d);
