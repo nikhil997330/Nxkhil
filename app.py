@@ -4963,6 +4963,52 @@ def _public_order(o: dict, with_accounts: bool = True) -> dict:
     return out
 
 
+def _public_guild(info: dict) -> dict:
+    """Guild glory block, same numbers the website shows."""
+    if not info or not isinstance(info, dict):
+        return {}
+    return {
+        "clan_id": str(info.get("clan_id") or ""),
+        "clan_name": info.get("clan_name") or "",
+        "region": info.get("region") or "",
+        "level": int(info.get("level") or 0),
+        "capacity": int(info.get("capacity") or 0),
+        "member_count": int(info.get("member_count") or 0),
+        "total_glory": int(info.get("total_glory") or 0),
+        "weekly_glory": int(info.get("weekly_glory") or 0),
+        "initial_total_glory": int(info.get("initial_total_glory") or 0),
+        "initial_weekly_glory": int(info.get("initial_weekly_glory") or 0),
+        "total_gained": int(info.get("total_gained") or 0),
+        "weekly_gained": int(info.get("weekly_gained") or 0),
+        "member_glory": {str(k): int(v or 0) for k, v in (info.get("member_glory") or {}).items()},
+        "sync_ok": bool(info.get("sync_ok")),
+        "updated_at": int(info.get("updated_at") or 0),
+    }
+
+
+async def _guild_for_order(order: dict, memo: Optional[dict] = None) -> dict:
+    """Live guild glory for one order. Cached per request, at most 5 guilds."""
+    cid = str(order.get("clan_id") or "").strip()
+    if not cid.isdigit():
+        return {}
+    if memo is not None:
+        if cid in memo:
+            return memo[cid]
+        if len(memo) >= 5:
+            return {}
+    try:
+        info = await fetch_clan_info_live(
+            cid, region=str(order.get("region") or "BD"), force=False
+        )
+        data = _public_guild(info)
+    except Exception as exc:
+        bot_state.log(f"[API] Guild glory read failed for clan {cid}: {exc}", "warn")
+        data = {}
+    if memo is not None:
+        memo[cid] = data
+    return data
+
+
 async def _api_run_order(oid: str):
     """Make the accounts for one API order, or give the credits back."""
     rows = load_api_orders()
@@ -5120,11 +5166,14 @@ async def api_v1_launch(request):
     save_api_orders(rows)
     bot_state.log(f"[API] {username} started order {order['id']} ({count} bots, {region}, clan {clan_id})", "info")
     asyncio.create_task(_api_run_order(order["id"]))
+    guild = await _guild_for_order(order)
     return aiohttp.web.json_response({
         "ok": True,
         "order": _public_order(order, with_accounts=False),
+        "guild": guild,
         "credits_left": user["credits"],
         "poll": "/api/v1/orders/" + order["id"],
+        "guild_api": "/api/v1/guild?clan_id=" + str(clan_id) + "&region=" + region,
     })
 
 
@@ -5134,10 +5183,13 @@ async def api_v1_orders(request):
         return err
     rows = [o for o in load_api_orders() if o.get("username") == auth["username"]]
     rows.sort(key=lambda o: o.get("created", 0), reverse=True)
-    return aiohttp.web.json_response({
-        "ok": True,
-        "orders": [_public_order(o) for o in rows[:20]],
-    })
+    memo: Dict[str, dict] = {}
+    out = []
+    for o in rows[:20]:
+        item = _public_order(o)
+        item["guild"] = await _guild_for_order(o, memo)
+        out.append(item)
+    return aiohttp.web.json_response({"ok": True, "orders": out})
 
 
 async def api_v1_order(request):
@@ -5149,7 +5201,32 @@ async def api_v1_order(request):
             if o.get("id") == oid and o.get("username") == auth["username"]]
     if not rows:
         return _api_err("Order not found.", 404)
-    return aiohttp.web.json_response({"ok": True, "order": _public_order(rows[0])})
+    order = rows[0]
+    return aiohttp.web.json_response({
+        "ok": True,
+        "order": _public_order(order),
+        "guild": await _guild_for_order(order),
+    })
+
+
+async def api_v1_guild(request):
+    """Full guild glory for one clan_id, same numbers as the website."""
+    auth, err = _api_auth(request)
+    if err is not None:
+        return err
+    cid = str(request.rel_url.query.get("clan_id") or "").strip()
+    region = (str(request.rel_url.query.get("region") or "BD").strip().upper() or "BD")
+    if not cid.isdigit():
+        return _api_err("clan_id is required.")
+    user = load_users().get(auth["username"]) or {}
+    mine = {str(g.get("clan_id") or g.get("guild_id") or "") for g in (user.get("guilds") or [])}
+    mine |= {str(o.get("clan_id") or "") for o in load_api_orders()
+             if o.get("username") == auth["username"]}
+    if cid not in mine:
+        return _api_err("This guild is not in your orders.", 403)
+    force = request.rel_url.query.get("refresh") in ("1", "true", "yes")
+    info = await fetch_clan_info_live(cid, region=region, force=force)
+    return aiohttp.web.json_response({"ok": True, "guild": _public_guild(info)})
 
 
 async def api_user_api_keys(request):
@@ -5465,6 +5542,7 @@ def create_web_app() -> aiohttp.web.Application:
     app.router.add_post("/api/v1/launch", api_v1_launch)
     app.router.add_get("/api/v1/orders", api_v1_orders)
     app.router.add_get("/api/v1/orders/{oid}", api_v1_order)
+    app.router.add_get("/api/v1/guild", api_v1_guild)
     app.router.add_route("OPTIONS", "/api/v1/{tail:.*}", api_v1_ping)
     app.router.add_get("/api/user/api/keys", api_user_api_keys)
     app.router.add_post("/api/user/api/keys", api_user_api_keys)
