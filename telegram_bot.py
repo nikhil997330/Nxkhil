@@ -136,8 +136,9 @@ def _region_keyboard() -> list:
 
 def _count_keyboard() -> list:
     return [
-        [{"text": "1 Bot", "callback_data": "lcnt:1"}, {"text": "2 Bots", "callback_data": "lcnt:2"}],
-        [{"text": "3 Bots", "callback_data": "lcnt:3"}, {"text": "4 Bots (Full Squad)", "callback_data": "lcnt:4"}],
+        [{"text": "4 Bots (Full Squad)", "callback_data": "lcnt:4"}, {"text": "10 Bots", "callback_data": "lcnt:10"}],
+        [{"text": "25 Bots", "callback_data": "lcnt:25"}, {"text": "50 Bots", "callback_data": "lcnt:50"}],
+        [{"text": "100 Bots", "callback_data": "lcnt:100"}, {"text": "200 Bots", "callback_data": "lcnt:200"}],
         [{"text": "❌ Cancel", "callback_data": "lq"}],
     ]
 

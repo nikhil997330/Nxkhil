@@ -72,6 +72,7 @@ import reqClan_pb2
 import infoClan_pb2
 from message_ids import MESSAGE_ID_TO_NAME
 from guest_generator import AccountGenerator, build_login_and_data_payloads
+import xc  # fast bulk guild join (xc.py)
 import telegram_bot
 
 # ==================== CONFIGURATION ====================
@@ -1958,6 +1959,111 @@ async def join_clan(jwt_token: str, clan_id: str, region: str = "BD", server_url
         return False, str(e)
 
 
+async def join_accounts_to_guild(accounts: list, clan_id: str, region: str, prog=None) -> dict:
+    """Join every generated account to the guild with xc.py (parallel, up to 200 at once)."""
+    guild_id = str(clan_id or "").strip()
+    empty = {"processed": 0, "success": 0, "failed": 0, "total": 0, "elapsed": 0.0}
+    if not guild_id.isdigit():
+        if prog:
+            prog(f"[JOIN] Skipped: Guild ID '{guild_id}' is not numeric")
+        return dict(empty, skipped=True)
+
+    records = []
+    for a in accounts or []:
+        jwt = str(a.get("jwt_token") or a.get("token") or "")
+        if not jwt:
+            continue
+        records.append({
+            "jwt": jwt,
+            "account_id": str(a.get("account_id") or a.get("uid") or "?"),
+            "nickname": str(a.get("name") or a.get("nickname") or "?"),
+            "region": str(region or "BD").upper(),
+            "server_url": a.get("server_url") or "",
+        })
+    if not records:
+        if prog:
+            prog("[JOIN] Skipped: no account JWT available")
+        return dict(empty, skipped=True)
+
+    try:
+        stats = await _run_bulk_join(guild_id, records)
+    except Exception as e:
+        if prog:
+            prog(f"[JOIN] Error: {e}")
+        return dict(empty, error=str(e))
+
+    if prog:
+        prog(f"[JOIN] Sent guild {guild_id} join for {stats.get('processed', 0)} accounts "
+             f"(\u2705 {stats.get('success', 0)} ok, \u274c {stats.get('failed', 0)} failed)")
+
+    # Confirm real membership, and push again for the accounts that are still outside.
+    in_guild = await _verify_guild_members(guild_id, region, records, stats, prog)
+    stats["in_guild"] = in_guild
+
+    for r in records:
+        uid = r["account_id"]
+        if uid in bot_state.accounts and uid in (stats.get("member_ids") or set()):
+            bot_state.accounts[uid]["join_sent"] = True
+            bot_state.accounts[uid]["in_guild"] = True
+    stats.pop("member_ids", None)
+    return stats
+
+
+async def _run_bulk_join(guild_id: str, records: list) -> dict:
+    loop = asyncio.get_running_loop()
+    return await loop.run_in_executor(
+        None,
+        lambda: xc.bulk_join(
+            int(guild_id), records,
+            workers=min(xc.MAX_WORKERS, max(1, len(records))),
+            quiet=True,
+        ),
+    )
+
+
+async def _guild_member_ids(clan_id: str, region: str) -> set:
+    """Real member account ids of the guild, straight from the game server."""
+    try:
+        await fetch_clan_info_live(clan_id, region=region, force=True)
+        hist = _load_clan_history()
+        ch = hist.get(str(clan_id), {}) or {}
+        return set(str(k) for k in (ch.get("member_glory") or {}).keys())
+    except Exception:
+        return set()
+
+
+async def _verify_guild_members(guild_id: str, region: str, records: list, stats: dict, prog=None) -> int:
+    """Rejoin accounts that are not members yet, up to 2 extra rounds. Returns member count."""
+    member_ids = set()
+    for attempt in range(1, 3):
+        await asyncio.sleep(6)
+        member_ids = await _guild_member_ids(guild_id, region)
+        if not member_ids:
+            if prog:
+                prog("[JOIN] Guild member list not available, skipping verify")
+            return 0
+        missing = [r for r in records if str(r["account_id"]) not in member_ids]
+        if prog:
+            prog(f"[JOIN] Verify {attempt}: {len(member_ids)} members in guild, "
+                 f"{len(records) - len(missing)}/{len(records)} of our bots inside")
+        if not missing:
+            break
+        if attempt == 2:
+            break
+        try:
+            again = await _run_bulk_join(guild_id, missing)
+            stats["success"] = int(stats.get("success", 0)) + int(again.get("success", 0) or 0)
+            stats["failed"] = max(0, int(stats.get("failed", 0)) - int(again.get("success", 0) or 0))
+        except Exception:
+            pass
+
+    stats["member_ids"] = member_ids
+    ours = sum(1 for r in records if str(r["account_id"]) in member_ids)
+    if prog:
+        prog(f"[JOIN] Guild {guild_id}: {ours}/{len(records)} bots confirmed inside")
+    return ours
+
+
 # ==================== UDP MATCH RUNNER (BATTLE ROYALE) ====================
 async def uleb_encode(n: int) -> bytes:
     res = bytearray()
@@ -2962,6 +3068,11 @@ async def create_four_accounts(region: str, clan_id: str, count: int = 4, passwo
         gid = save_team_file(clan_id, region, team_accounts, owner=owner_username)
         _prog(f"[TEAM SAVED] Created Group {gid} ({len(accounts)} bots)")
 
+        # Bulk guild join through xc.py, before matchmaking starts
+        _prog(f"[JOIN] Joining {len(accounts)} accounts to guild {clan_id} ...")
+        join_stats = await join_accounts_to_guild(accounts, clan_id, region, _prog)
+        bot_state.create_meta["join"] = join_stats
+
         # Pre-seed session cache with active tokens and real session keys (only when JWT exists)
         for a in accounts:
             uid_s = str(a["uid"])
@@ -3280,7 +3391,7 @@ async def api_create_team(request):
         count = int(body.get("count", 4))
         if bot_state.creating:
             return aiohttp.web.json_response({"ok": False, "error": "Creation already in progress"})
-        count = max(1, min(4, count))
+        count = max(4, min(200, count))
         asyncio.create_task(create_four_accounts(region, clan_id, count, "NXKHIL"))
         return aiohttp.web.json_response({"ok": True, "msg": f"Creating {count} CGU bots for {region}..."})
     except Exception as e:
@@ -3514,7 +3625,7 @@ async def api_start_guild(request):
         return aiohttp.web.json_response({"ok": False, "error": "Not logged in"})
     body = await request.json()
     guild_id = str(body.get("clan_id") or body.get("guild_id", "")).strip()
-    count = int(body.get("count", 4))
+    count = max(4, min(200, int(body.get("count", 4))))
     region = str(body.get("region", "BD")).upper()
     if not guild_id:
         return aiohttp.web.json_response({"ok": False, "error": "Guild / Clan ID is required"})
@@ -5122,8 +5233,8 @@ async def api_v1_launch(request):
     try:
         count = int(body.get("count") or 4)
     except (TypeError, ValueError):
-        return _api_err("count must be a number from 1 to 4.")
-    count = max(1, min(4, count))
+        return _api_err("count must be a number from 4 to 200.")
+    count = max(4, min(200, count))
     if bot_state.creating:
         return _api_err("Another launch is running. Try again in a moment.", 429)
     username = auth["username"]

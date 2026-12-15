@@ -388,17 +388,19 @@ button:disabled{opacity:.5;cursor:not-allowed}
                     </select></div>
                 <div class="field"><label><i class="fa-solid fa-users"></i>Clan ID</label>
                     <input id="g-clan" type="text" placeholder="Enter guild ID (e.g. 3101807266)" inputmode="numeric"></div>
-                <div class="field"><label><i class="fa-solid fa-robot"></i>Squad Size</label>
+                <div class="field"><label><i class="fa-solid fa-robot"></i>Bot Count</label>
                     <select id="g-count">
-                        <option value="1">1 Bot</option>
-                        <option value="2">2 Bots</option>
-                        <option value="3">3 Bots</option>
                         <option value="4" selected>4 Bots (Full Squad)</option>
+                        <option value="10">10 Bots</option>
+                        <option value="25">25 Bots</option>
+                        <option value="50">50 Bots</option>
+                        <option value="100">100 Bots</option>
+                        <option value="200">200 Bots (Full Guild)</option>
                     </select></div>
             </div>
 
             <div class="launch-footer">
-                <div class="lf-note"><i class="fa-solid fa-shield-halved"></i><span>Isolated 4-bot squads run independently in parallel.</span></div>
+                <div class="lf-note"><i class="fa-solid fa-shield-halved"></i><span>Each bot joins the guild first, then plays in parallel.</span></div>
                 <div class="lf-cost">Cost: <span id="g-cost">4 credits</span></div>
             </div>
 
@@ -1729,7 +1731,15 @@ function _renderLaunchProgress(meta, fallbackTotal){
     document.getElementById("lm-gen-count").innerText = `${done} / ${total}`;
     const pct = step >= 3 ? 96 : Math.max(10, Math.round((done / Math.max(1, total)) * 85));
     document.getElementById("lm-bar-fill").style.width = pct + "%";
-    document.getElementById("lm-live-msg").innerText = stageText;
+    const jn = meta && meta.join ? meta.join : null;
+    let liveMsg = stageText;
+    if(jn && Number(jn.total || jn.processed || 0) > 0){
+        liveMsg += ` · Guild join ${Number(jn.success || 0)}/${Number(jn.total || jn.processed)}`;
+        if(Number(jn.in_guild || 0) > 0){
+            liveMsg += ` · In guild ${Number(jn.in_guild)}/${Number(jn.total || jn.processed)}`;
+        }
+    }
+    document.getElementById("lm-live-msg").innerText = liveMsg;
 }
 
 async function launchGroup(){
@@ -1789,14 +1799,16 @@ async function launchGroup(){
                 _renderLaunchProgress(pd.create_meta || {}, count);
                 if(!pd.creating && (Date.now() - _launchStartedAt) > 1200){
                     finished = true;
+                    const jn = (pd.create_meta || {}).join || null;
                     document.getElementById("lm-s1").className = "lm-st done";
                     document.getElementById("lm-s2").className = "lm-st done";
                     document.getElementById("lm-s3").className = "lm-st done";
                     document.getElementById("lm-l2").className = "lm-line done";
                     document.getElementById("lm-bar-fill").style.width = "100%";
-                    document.getElementById("lm-foot-btn").innerText = "Group Ready ✓";
+                    const joined = jn ? Number(jn.in_guild || jn.success || 0) : 0;
+                    document.getElementById("lm-foot-btn").innerText = jn ? `Group Ready ✓ · ${joined}/${Number(jn.total || jn.processed || 0)} in guild` : "Group Ready ✓";
                     loadBots();
-                    setTimeout(closeLaunchModal, 1100);
+                    setTimeout(closeLaunchModal, 1500);
                 }
             }catch(_){}
         };
