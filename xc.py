@@ -34,6 +34,9 @@ AES_KEY = bytes([89, 103, 38, 116, 99, 37, 68, 69, 117, 104, 54, 37, 90, 99, 94,
 AES_IV = bytes([54, 111, 121, 90, 68, 114, 50, 50, 69, 51, 121, 99, 104, 106, 77, 37])
 
 OB_VERSION = "OB55"
+# The clan server only accepts the release that signed the account JWT.
+# After an OB update the JWT carries the new release, so try both.
+JOIN_RELEASES = ("OB56", "OB55", "OB54")
 REGION_BASES = {
     "IND": "https://client.ind.freefiremobile.com",
 }
@@ -110,6 +113,12 @@ def jwt_expired(jwt: str) -> bool:
     return exp != 0 and exp <= time.time()
 
 
+def jwt_release(jwt: str) -> str:
+    """Release version that the login server signed this JWT with."""
+    r = str(decode_jwt(jwt).get("release_version") or "").strip().upper()
+    return r if r.startswith("OB") else ""
+
+
 def _collect_jwts(obj, out):
     if isinstance(obj, list):
         for item in obj:
@@ -181,7 +190,7 @@ def load_jwt_json(path: str) -> list:
     return out
 
 
-def RishuxRequest(base_url: str, jwt: str, payload: bytes):
+def RishuxRequest(base_url: str, jwt: str, payload: bytes, release: str = None):
     headers = {
         "Host": base_url.replace("https://", "").replace("http://", ""),
         "User-Agent": "UnityPlayer/2022.3.47f1 (UnityWebRequest/1.0, libcurl/8.5.0-DEV)",
@@ -190,7 +199,7 @@ def RishuxRequest(base_url: str, jwt: str, payload: bytes):
         "X-GA-SV": str(int(time.time())),
         "Authorization": f"Bearer {jwt}",
         "X-GA": "v1 1",
-        "ReleaseVersion": OB_VERSION,
+        "ReleaseVersion": release or OB_VERSION,
         "Content-Type": "application/octet-stream",
         "X-Unity-Version": "2022.3.47f1",
     }
@@ -230,11 +239,26 @@ def process_record(rec, guild_id, stats, total):
         if base not in bases:
             bases.append(base)
 
+    releases = []
+    for r in (jwt_release(jwt),) + JOIN_RELEASES:
+        if r and r not in releases:
+            releases.append(r)
+
     for base in bases:
-        status, body = RishuxRequest(base, jwt, payload)
+        for rel in releases:
+            status, body = RishuxRequest(base, jwt, payload, rel)
+            if status == 200:
+                break
+            txt = body if isinstance(body, str) else (body or b"").decode("utf-8", errors="ignore")
+            if "PROTOCOL_NOT_AVAILABLE" in txt or "signature is invalid" in txt.lower():
+                # This release does not match the account JWT or the server;
+                # try the other release on the same host.
+                continue
+            # Any other answer is the same on every host.
+            break
         if status == 200:
             break
-        if isinstance(body, bytes) and b"PROTOCOL_NOT_AVAILABLE" in body:
+        if isinstance(body, bytes) and (b"PROTOCOL_NOT_AVAILABLE" in body or b"signature is invalid" in body.lower()):
             # Other hosts give the same answer, no point in retrying them.
             break
 

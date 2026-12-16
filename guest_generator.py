@@ -323,10 +323,11 @@ def fetch_version_config(region: str = "BD", session: Optional[requests.Session]
 
 
 def _release_candidates(primary: str = "") -> List[str]:
-    """Release versions to try. The login server accepts one at a time, so try
-    OB55 first (works on the OB56 update) and fall back to the rest."""
+    """Release versions to try. The live server release (primary) goes first,
+    then the older releases as fallback (the login server can accept only one
+    during an OB update)."""
     out: List[str] = []
-    for r in ("OB55", str(primary or "").strip(), Config.RELEASE_VER, "OB56", "OB57", "OB54"):
+    for r in (str(primary or "").strip(), "OB56", "OB55", "OB54", Config.RELEASE_VER, "OB57"):
         if r and r not in out:
             out.append(r)
     return out
@@ -496,6 +497,7 @@ def build_login_and_data_payloads(
     major_login = dict(_MAJOR_LOGIN_PROFILE)
     major_login.update({
         3:   now_str_val,
+        7:   game_version or _MAJOR_LOGIN_PROFILE[7],
         19:  device_id,
         20:  client_ip,
         21:  lang_code or "en",
