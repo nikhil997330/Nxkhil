@@ -576,6 +576,7 @@ class GarenaClient:
     def __init__(self, session: Optional[requests.Session] = None):
         self.session = session or requests.Session()
         self.session.verify = False
+        self.last_error = ""
 
     # ── 1. Register Guest (from gen.py register_guest) ──
     def register_guest(self, password: str, retries: int = 3) -> Optional[str]:
@@ -601,16 +602,19 @@ class GarenaClient:
             try:
                 r = self.session.post(url, data=body, headers=headers, timeout=15, verify=False)
                 if r.status_code != 200:
+                    self.last_error = f"guest register HTTP {r.status_code}"
                     time.sleep(0.1)
                     continue
                 d = r.json()
                 if d.get("code") != 0:
+                    self.last_error = f"guest register code {d.get('code')}"
                     time.sleep(0.1)
                     continue
                 uid = d.get("data", {}).get("uid")
                 if uid:
                     return str(uid)
-            except Exception:
+            except Exception as e:
+                self.last_error = f"guest register error: {e}"
                 time.sleep(0.1)
         return None
 
@@ -636,6 +640,7 @@ class GarenaClient:
             try:
                 r = self.session.post(url, data=payload, headers=headers, timeout=30, verify=False)
                 if r.status_code != 200:
+                    self.last_error = f"token grant HTTP {r.status_code}"
                     time.sleep(0.1)
                     continue
                 d = r.json()
@@ -647,7 +652,9 @@ class GarenaClient:
                         "open_id": oi,
                         "platform": 4,
                     }
-            except Exception:
+                self.last_error = f"token grant code {d.get('code')}"
+            except Exception as e:
+                self.last_error = f"token grant error: {e}"
                 time.sleep(0.1)
         return None
 
@@ -691,6 +698,7 @@ class GarenaClient:
                 try:
                     r = self.session.post(Config.URL_MAJOR_REGISTER, data=encrypted, headers=headers, timeout=30, verify=False)
                     if r.status_code != 200:
+                        self.last_error = f"MajorRegister HTTP {r.status_code} ({rel})"
                         time.sleep(0.1)
                         continue
                     proto = decode_protobuf_dict(r.content)
@@ -702,7 +710,8 @@ class GarenaClient:
                     if "3" in parsed:
                         v = parsed["3"]
                         return int(v["data"] if isinstance(v, dict) else v)
-                except Exception:
+                except Exception as e:
+                    self.last_error = f"MajorRegister error: {e}"
                     time.sleep(0.1)
         return None
 
@@ -790,10 +799,13 @@ class GarenaClient:
                 try:
                     resp = self.session.post(url, headers=hdrs, data=payload, verify=False, timeout=8)
                     if resp.status_code in (400, 401, 403, 404, 500, 502, 503):
+                        self.last_error = f"MajorLogin HTTP {resp.status_code} ({rel})"
                         break
                     if resp.status_code != 200 or len(resp.content) < 40:
+                        self.last_error = f"MajorLogin HTTP {resp.status_code} short body ({rel})"
                         continue
                     if b"Protection Bypass" in resp.content or b"account banned" in resp.content.lower():
+                        self.last_error = f"MajorLogin blocked ({rel})"
                         return None
                     best = None
                     best_score = -1
@@ -819,7 +831,8 @@ class GarenaClient:
                         best["__RAW_HEX__"] = resp.content.hex()
                         best["__OFFSET__"] = best_off
                         return best
-                except Exception:
+                except Exception as e:
+                    self.last_error = f"MajorLogin error: {e}"
                     time.sleep(0.05)
         return None
 
@@ -892,12 +905,20 @@ class AccountGenerator:
         custom_password: Optional[str] = None,
         output_filename: Optional[str] = None,
         active_mode: bool = True,
+        progress=None,
     ) -> Optional[Dict[str, Any]]:
         """
         Creates one Free Fire Guest account.
         Defaults to Active mode (active_mode=True) for full OB55 in-game initialization.
         """
         api = GarenaClient(session)
+
+        def _p(msg: str) -> None:
+            if progress is not None:
+                try:
+                    progress(msg)
+                except Exception:
+                    pass
 
         def _gd(rj, k):
             if not rj:
@@ -912,6 +933,7 @@ class AccountGenerator:
             return None
 
         release_v, game_version, login_url, gop_url, app_version = fetch_version_config(region, api.session)
+        _p(f"Server config: release {release_v}, version {game_version}, login {login_url}")
         lang = Config.REGION_LANG.get(region.upper(), "en")
 
         for _attempt in range(3):
@@ -921,11 +943,13 @@ class AccountGenerator:
                 # 1. Guest Registration (from gen.py register_guest)
                 uid = api.register_guest(password)
                 if not uid:
+                    _p(f"Guest register failed: {api.last_error or 'unknown error'}")
                     continue
 
                 # 2. Token Grant (from gen.py get_token)
                 tok = api.get_token(uid, password)
                 if not tok:
+                    _p(f"Token grant failed for {uid}: {api.last_error or 'unknown error'}")
                     continue
 
                 open_id = tok["open_id"]
@@ -960,6 +984,7 @@ class AccountGenerator:
                     }
                     account_id = api.send_major_register(nick, access_token, open_id, region)
                 if not account_id:
+                    _p(f"MajorRegister failed for {uid}: {api.last_error or 'unknown error'}")
                     continue
 
                 # 4. Send Newbie Choice (from gen.py send_newbie)
@@ -978,12 +1003,14 @@ class AccountGenerator:
                     time.sleep(0.01)
 
                 if not res_json:
+                    _p(f"MajorLogin failed for {uid}: {api.last_error or 'unknown error'}")
                     continue
 
                 jwt_token = _gd(res_json, 8)
                 server_url_raw = _gd(res_json, 10)
 
                 if not jwt_token:
+                    _p(f"MajorLogin gave no token for {uid}: {api.last_error or 'empty JWT'}")
                     continue
 
                 # Region selection if server_url not yet returned (from gen.py send_choose_region)
@@ -1005,6 +1032,7 @@ class AccountGenerator:
                     account_id = _gd(res_json, 1) or account_id
 
                 if not server_url_raw:
+                    _p(f"No server URL for {uid}")
                     continue
                 if region.upper() == "IND" and ("client.ind.freefiremobile.com" in str(server_url_raw) or "ppmainecoonghj.com" in str(server_url_raw)):
                     server_url_raw = "https://clientbp.freefireind.in"
@@ -1131,7 +1159,8 @@ class AccountGenerator:
                 _save_account_record(record, output_filename)
                 return record
 
-            except Exception:
+            except Exception as e:
+                _p(f"Generator error: {e}")
                 time.sleep(0.1)
 
         return None
@@ -1161,12 +1190,14 @@ class AccountGenerator:
 
         def _worker(idx: int) -> Optional[Dict[str, Any]]:
             _emit(f"[Account {idx}/{count}] Generating guest credentials ({prefix}_)...")
-            acc = cls.create_one(region=region, prefix=prefix, active_mode=active_mode)
+            acc = cls.create_one(region=region, prefix=prefix, active_mode=active_mode,
+                                 progress=lambda m: _emit(f"[Account {idx}/{count}] {m}"))
             if acc:
                 _emit(f"[OK] [Account {idx}/{count}] Created: {acc.get('name')} | UID: {acc.get('uid')} | Status: {acc.get('status')}")
                 return acc
             _emit(f"[WARN] [Account {idx}/{count}] Generation failed, retrying...")
-            retry_acc = cls.create_one(region=region, prefix=prefix, active_mode=active_mode)
+            retry_acc = cls.create_one(region=region, prefix=prefix, active_mode=active_mode,
+                                       progress=lambda m: _emit(f"[Account {idx}/{count}] {m}"))
             if retry_acc:
                 _emit(f"[OK] [Account {idx}/{count}] Created: {retry_acc.get('name')} | UID: {retry_acc.get('uid')}")
                 return retry_acc

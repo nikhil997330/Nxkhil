@@ -3200,7 +3200,12 @@ async def serve_admin(request):
 
 
 async def api_ping(request):
-    return aiohttp.web.json_response({"pong": True, "app": "CGU BR RANK GLORY", "version": "OB55"})
+    commit = (os.environ.get("RAILWAY_GIT_COMMIT_SHA") or "").strip()[:7]
+    try:
+        build_time = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(os.path.getmtime(__file__)))
+    except Exception:
+        build_time = ""
+    return aiohttp.web.json_response({"pong": True, "app": "CGU BR RANK GLORY", "version": "OB55", "commit": commit, "build": build_time})
 
 
 def _resolve_weekly_baseline(ch: dict, cur_t: int, cur_w: int) -> int:
