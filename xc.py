@@ -234,6 +234,9 @@ def process_record(rec, guild_id, stats, total):
         status, body = RishuxRequest(base, jwt, payload)
         if status == 200:
             break
+        if isinstance(body, bytes) and b"PROTOCOL_NOT_AVAILABLE" in body:
+            # Other hosts give the same answer, no point in retrying them.
+            break
 
     with stats["lock"]:
         stats["processed"] += 1
@@ -246,6 +249,12 @@ def process_record(rec, guild_id, stats, total):
             extra = ""
             if isinstance(body, bytes) and body:
                 extra = f"  body={body[:40].hex()}"
+                try:
+                    stats["last_error"] = body[:120].decode("utf-8", errors="ignore").strip()
+                except Exception:
+                    pass
+            elif isinstance(body, str) and body:
+                stats["last_error"] = body[:120]
             err(f"[{n}/{total}] {acc_id} ({nickname}) → guild {guild_id} ✗ HTTP {status}{extra}")
 
 
@@ -256,7 +265,7 @@ def bulk_join(guild_id, records, workers: int = MAX_WORKERS, quiet: bool = False
         return {"processed": 0, "success": 0, "failed": 0, "total": 0, "elapsed": 0.0}
 
     workers = max(1, min(int(workers or MAX_WORKERS), MAX_WORKERS, total))
-    stats = {"processed": 0, "success": 0, "failed": 0, "lock": threading.Lock()}
+    stats = {"processed": 0, "success": 0, "failed": 0, "last_error": "", "lock": threading.Lock()}
 
     t0 = time.time()
     with ThreadPoolExecutor(max_workers=workers) as pool:
@@ -284,6 +293,7 @@ def bulk_join(guild_id, records, workers: int = MAX_WORKERS, quiet: bool = False
         "failed": stats["failed"],
         "total": total,
         "elapsed": round(elapsed, 2),
+        "last_error": stats.get("last_error", ""),
     }
 
 

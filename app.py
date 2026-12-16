@@ -1993,8 +1993,10 @@ async def join_accounts_to_guild(accounts: list, clan_id: str, region: str, prog
         return dict(empty, error=str(e))
 
     if prog:
+        _why = str(stats.get("last_error") or "").strip()
         prog(f"[JOIN] Sent guild {guild_id} join for {stats.get('processed', 0)} accounts "
-             f"(\u2705 {stats.get('success', 0)} ok, \u274c {stats.get('failed', 0)} failed)")
+             f"(\u2705 {stats.get('success', 0)} ok, \u274c {stats.get('failed', 0)} failed)"
+             + (f" · server reply: {_why}" if _why else ""))
 
     # Confirm real membership, and push again for the accounts that are still outside.
     in_guild = await _verify_guild_members(guild_id, region, records, stats, prog)
