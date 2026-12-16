@@ -322,6 +322,16 @@ def fetch_version_config(region: str = "BD", session: Optional[requests.Session]
     return res
 
 
+def _release_candidates(primary: str = "") -> List[str]:
+    """Release versions to try. The login server accepts one at a time, so try
+    OB55 first (works on the OB56 update) and fall back to the rest."""
+    out: List[str] = []
+    for r in ("OB55", str(primary or "").strip(), Config.RELEASE_VER, "OB56", "OB57", "OB54"):
+        if r and r not in out:
+            out.append(r)
+    return out
+
+
 # ==================== PAYLOAD PROFILES (RishuXMaJor-style) ====================
 
 # Profil MajorLogin — identik dengan _build_major_login() di RishuXMaJor.py
@@ -661,36 +671,37 @@ class GarenaClient:
         encrypted = AES.new(Config.AES_KEY, AES.MODE_CBC, Config.AES_IV).encrypt(
             pad(create_proto(fields), AES.block_size)
         )
-        headers = {
-            "Host": "loginbp.ppmainecoonghj.com",
-            "User-Agent": "UnityPlayer/2018.4.12f1 (UnityWebRequest/1.0, libcurl/8.5.0-DEV)",
-            "Accept": "*/*",
-            "Accept-Encoding": "deflate, gzip",
-            "X-GA-SV": str(int(time.time())),
-            "Authorization": "Bearer",
-            "X-GA": "v1 1",
-            "ReleaseVersion": "OB55",
-            "Content-Type": "application/x-www-form-urlencoded",
-            "X-Unity-Version": "2018.4.12f1",
-            "Content-Length": str(len(encrypted)),
-        }
-        for _ in range(retries):
-            try:
-                r = self.session.post(Config.URL_MAJOR_REGISTER, data=encrypted, headers=headers, timeout=30, verify=False)
-                if r.status_code != 200:
+        for rel in _release_candidates(""):
+            headers = {
+                "Host": "loginbp.ppmainecoonghj.com",
+                "User-Agent": "UnityPlayer/2018.4.12f1 (UnityWebRequest/1.0, libcurl/8.5.0-DEV)",
+                "Accept": "*/*",
+                "Accept-Encoding": "deflate, gzip",
+                "X-GA-SV": str(int(time.time())),
+                "Authorization": "Bearer",
+                "X-GA": "v1 1",
+                "ReleaseVersion": rel,
+                "Content-Type": "application/x-www-form-urlencoded",
+                "X-Unity-Version": "2018.4.12f1",
+                "Content-Length": str(len(encrypted)),
+            }
+            for _ in range(retries):
+                try:
+                    r = self.session.post(Config.URL_MAJOR_REGISTER, data=encrypted, headers=headers, timeout=30, verify=False)
+                    if r.status_code != 200:
+                        time.sleep(0.1)
+                        continue
+                    proto = decode_protobuf_dict(r.content)
+                    aid = proto.get("3", {}).get("data") or proto.get(3, {}).get("data") if isinstance(proto.get("3") or proto.get(3), dict) else None
+                    if aid:
+                        return int(aid)
+                    # fallback: try raw parse
+                    parsed = decode_protobuf_dict(r.content)
+                    if "3" in parsed:
+                        v = parsed["3"]
+                        return int(v["data"] if isinstance(v, dict) else v)
+                except Exception:
                     time.sleep(0.1)
-                    continue
-                proto = decode_protobuf_dict(r.content)
-                aid = proto.get("3", {}).get("data") or proto.get(3, {}).get("data") if isinstance(proto.get("3") or proto.get(3), dict) else None
-                if aid:
-                    return int(aid)
-                # fallback: try raw parse
-                parsed = decode_protobuf_dict(r.content)
-                if "3" in parsed:
-                    v = parsed["3"]
-                    return int(v["data"] if isinstance(v, dict) else v)
-            except Exception:
-                time.sleep(0.1)
         return None
 
     # ── 4. Send Newbie Choice (from gen.py send_newbie) ──
@@ -700,27 +711,28 @@ class GarenaClient:
         encrypted = AES.new(Config.AES_KEY, AES.MODE_CBC, Config.AES_IV).encrypt(
             pad(plain, AES.block_size)
         )
-        headers = {
-            "Host": "loginbp.ppmainecoonghj.com",
-            "User-Agent": "UnityPlayer/2018.4.12f1 (UnityWebRequest/1.0, libcurl/8.5.0-DEV)",
-            "Accept": "*/*",
-            "Accept-Encoding": "deflate, gzip",
-            "X-GA-SV": str(int(time.time())),
-            "Authorization": "Bearer",
-            "X-GA": "v1 1",
-            "ReleaseVersion": "OB55",
-            "Content-Type": "application/x-www-form-urlencoded",
-            "X-Unity-Version": "2018.4.12f1",
-            "Content-Length": str(len(encrypted)),
-        }
-        for _ in range(retries):
-            try:
-                r = self.session.post(Config.URL_NEWBIE_CHOICE, headers=headers, data=encrypted, timeout=30, verify=False)
-                if r.status_code == 200:
-                    return True
-                time.sleep(0.1)
-            except Exception:
-                time.sleep(0.1)
+        for rel in _release_candidates(""):
+            headers = {
+                "Host": "loginbp.ppmainecoonghj.com",
+                "User-Agent": "UnityPlayer/2018.4.12f1 (UnityWebRequest/1.0, libcurl/8.5.0-DEV)",
+                "Accept": "*/*",
+                "Accept-Encoding": "deflate, gzip",
+                "X-GA-SV": str(int(time.time())),
+                "Authorization": "Bearer",
+                "X-GA": "v1 1",
+                "ReleaseVersion": rel,
+                "Content-Type": "application/x-www-form-urlencoded",
+                "X-Unity-Version": "2018.4.12f1",
+                "Content-Length": str(len(encrypted)),
+            }
+            for _ in range(retries):
+                try:
+                    r = self.session.post(Config.URL_NEWBIE_CHOICE, headers=headers, data=encrypted, timeout=30, verify=False)
+                    if r.status_code == 200:
+                        return True
+                    time.sleep(0.1)
+                except Exception:
+                    time.sleep(0.1)
         return False
 
     # ── 5. Send Choose Region (from gen.py send_choose_region) ──
@@ -759,83 +771,87 @@ class GarenaClient:
     # ── Helper: Major Login (unchanged from original, but kept for compatibility) ──
     def major_login(self, payload: bytes, login_url: str, release_version: str, retries: int = 3) -> Optional[Dict[str, Any]]:
         url = f"{login_url.rstrip('/')}/MajorLogin"
-        hdrs = {
-            "Host": "loginbp.ppmainecoonghj.com",
-            "Accept": "*/*",
-            "Accept-Encoding": "deflate, gzip",
-            "Authorization": "Bearer ",
-            "Content-Type": "application/x-www-form-urlencoded",
-            "ReleaseVersion": release_version,
-            "User-Agent": f"UnityPlayer/{Config.UNITY_VERSION} (UnityWebRequest/1.0, libcurl/8.5.0-DEV)",
-            "X-GA": "v1 1",
-            "X-GA-SV": str(int(time.time())),
-            "X-Unity-Version": Config.UNITY_VERSION,
-        }
-        for _ in range(retries):
-            try:
-                resp = self.session.post(url, headers=hdrs, data=payload, verify=False, timeout=8)
-                if resp.status_code != 200 or len(resp.content) < 40:
-                    continue
-                if b"Protection Bypass" in resp.content or b"account banned" in resp.content.lower():
-                    return None
-                best = None
-                best_score = -1
-                best_off = 0
-                for offset in [0, 64, 48, 32, 80, 16, 128, 8, 96, 60, 56, 40, 24, 20, 12, 4]:
-                    if offset >= len(resp.content):
-                        continue
-                    cb = resp.content[offset:]
-                    cand = decode_protobuf_dict(cb)
-                    if not cand:
-                        continue
-                    keys = set(cand.keys())
-                    has_jwt = ("8" in keys) or (8 in keys)
-                    has_url = ("10" in keys) or (10 in keys)
-                    score = len(cand) + (100 if has_jwt else 0) + (50 if has_url else 0)
-                    if score > best_score:
-                        best = cand
-                        best_score = score
-                        best_off = offset
-                    if has_jwt and has_url:
+        for rel in _release_candidates(release_version):
+            hdrs = {
+                "Host": "loginbp.ppmainecoonghj.com",
+                "Accept": "*/*",
+                "Accept-Encoding": "deflate, gzip",
+                "Authorization": "Bearer ",
+                "Content-Type": "application/x-www-form-urlencoded",
+                "ReleaseVersion": rel,
+                "User-Agent": f"UnityPlayer/{Config.UNITY_VERSION} (UnityWebRequest/1.0, libcurl/8.5.0-DEV)",
+                "X-GA": "v1 1",
+                "X-GA-SV": str(int(time.time())),
+                "X-Unity-Version": Config.UNITY_VERSION,
+            }
+            for _ in range(retries):
+                try:
+                    resp = self.session.post(url, headers=hdrs, data=payload, verify=False, timeout=8)
+                    if resp.status_code in (400, 401, 403, 404, 500, 502, 503):
                         break
-                if best and (("8" in best) or (8 in best)):
-                    best["__RAW_HEX__"] = resp.content.hex()
-                    best["__OFFSET__"] = best_off
-                    return best
-            except Exception:
-                time.sleep(0.05)
+                    if resp.status_code != 200 or len(resp.content) < 40:
+                        continue
+                    if b"Protection Bypass" in resp.content or b"account banned" in resp.content.lower():
+                        return None
+                    best = None
+                    best_score = -1
+                    best_off = 0
+                    for offset in [0, 64, 48, 32, 80, 16, 128, 8, 96, 60, 56, 40, 24, 20, 12, 4]:
+                        if offset >= len(resp.content):
+                            continue
+                        cb = resp.content[offset:]
+                        cand = decode_protobuf_dict(cb)
+                        if not cand:
+                            continue
+                        keys = set(cand.keys())
+                        has_jwt = ("8" in keys) or (8 in keys)
+                        has_url = ("10" in keys) or (10 in keys)
+                        score = len(cand) + (100 if has_jwt else 0) + (50 if has_url else 0)
+                        if score > best_score:
+                            best = cand
+                            best_score = score
+                            best_off = offset
+                        if has_jwt and has_url:
+                            break
+                    if best and (("8" in best) or (8 in best)):
+                        best["__RAW_HEX__"] = resp.content.hex()
+                        best["__OFFSET__"] = best_off
+                        return best
+                except Exception:
+                    time.sleep(0.05)
         return None
 
     # ── Helper: GetLoginData (unchanged from original, but kept for compatibility) ──
     def get_login_data(self, payload: bytes, jwt_token: str, server_url: str, release_version: str) -> Optional[Dict[str, Any]]:
         base = server_url.rstrip("/")
         url = f"{base}/GetLoginData"
-        hdrs = {
-            "Accept": "*/*",
-            "Accept-Encoding": "deflate, gzip",
-            "Authorization": f"Bearer {jwt_token}",
-            "Content-Type": "application/x-www-form-urlencoded",
-            "Host": base.replace("https://", "").replace("http://", "").split("/")[0],
-            "ReleaseVersion": str(release_version),
-            "User-Agent": f"UnityPlayer/{Config.UNITY_VERSION} (UnityWebRequest/1.0, libcurl/8.5.0-DEV)",
-            "X-GA": "v1 1",
-            "X-GA-SV": str(int(time.time())),
-            "X-Unity-Version": Config.UNITY_VERSION,
-            "X-EP-Counter": "1",
-        }
-        try:
-            resp = self.session.post(url, headers=hdrs, data=payload, verify=False, timeout=10)
-            if resp.status_code != 200 or len(resp.content) < 50:
-                return None
-            for off in [0, 64, 48, 32, 16, 8, 4]:
-                if off >= len(resp.content):
+        for rel in _release_candidates(str(release_version)):
+            hdrs = {
+                "Accept": "*/*",
+                "Accept-Encoding": "deflate, gzip",
+                "Authorization": f"Bearer {jwt_token}",
+                "Content-Type": "application/x-www-form-urlencoded",
+                "Host": base.replace("https://", "").replace("http://", "").split("/")[0],
+                "ReleaseVersion": rel,
+                "User-Agent": f"UnityPlayer/{Config.UNITY_VERSION} (UnityWebRequest/1.0, libcurl/8.5.0-DEV)",
+                "X-GA": "v1 1",
+                "X-GA-SV": str(int(time.time())),
+                "X-Unity-Version": Config.UNITY_VERSION,
+                "X-EP-Counter": "1",
+            }
+            try:
+                resp = self.session.post(url, headers=hdrs, data=payload, verify=False, timeout=10)
+                if resp.status_code != 200 or len(resp.content) < 50:
                     continue
-                cand = decode_protobuf_dict(resp.content[off:])
-                if cand and ("6" in cand or 6 in cand or "7" in cand or 7 in cand):
-                    return cand
-            return None
-        except Exception:
-            return None
+                for off in [0, 64, 48, 32, 16, 8, 4]:
+                    if off >= len(resp.content):
+                        continue
+                    cand = decode_protobuf_dict(resp.content[off:])
+                    if cand and ("6" in cand or 6 in cand or "7" in cand or 7 in cand):
+                        return cand
+            except Exception:
+                continue
+        return None
 
 
 def _save_account_record(data: Dict[str, Any], output_filename: Optional[str] = None) -> None:

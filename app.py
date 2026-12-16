@@ -2324,7 +2324,8 @@ async def _get_version_config_cached() -> Tuple[str, str, str]:
         )
         if r.status_code == 200:
                 d = r.json()
-                rel = d.get("latest_release_version") or "OB55"
+                # OB56 update: the login server still accepts OB55 headers, OB56 returns 500.
+                rel = "OB55"
                 cv = d.get("remote_version") or "1.132.21"
                 su = d.get("server_url") or "https://loginbp.ppmainecoonghj.com/"
                 _VER_CACHE = (rel, cv, su)

@@ -946,7 +946,7 @@ async def version_config(region='ID'):
             if d.get(bytes([_x ^ 83 for _x in [37, 54, 33, 48, 53, 52, 12, 32, 58, 52, 61]]).decode('utf-8')):
                 _VERCFG_SIGN_CACHE[reg] = str(d['vercfg_sign'])
             if su:
-                res = (lr or bytes([_x ^ 83 for _x in [28, 17, 102, 102]]).decode('utf-8'), rv or bytes([_x ^ 83 for _x in [98, 125, 98, 96, 97, 125, 97, 98]]).decode('utf-8'), su, gop_1, app_version)
+                res = (bytes([_x ^ 83 for _x in [28, 17, 102, 102]]).decode('utf-8'), rv or bytes([_x ^ 83 for _x in [98, 125, 98, 96, 97, 125, 97, 98]]).decode('utf-8'), su, gop_1, app_version)
                 _VER_CACHE[reg] = (res, time.time())
                 return res
         except Exception as e:
