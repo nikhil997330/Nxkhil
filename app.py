@@ -118,8 +118,15 @@ def fund_settings():
     s = load_json("fund.json", dict(DEFAULT_FUND))
     for k, v in DEFAULT_FUND.items():
         s.setdefault(k, v)
-    # One-time fix: old saved data had FamPay auto payment switched off.
-    if not s.get("fampay_restored"):
+    # One-time fix: old saved data had FamPay auto payment switched off or a stale key/url.
+    if not s.get("fampay_restored_v2"):
+        s["fampay_enabled"] = True
+        s["fampay_api"] = DEFAULT_FAMPAY_KEY
+        s["fampay_url"] = DEFAULT_FAMPAY_URL
+        s["fampay_restored_v2"] = True
+        s["fampay_restored"] = True
+        save_json("fund.json", s)
+    elif not s.get("fampay_restored"):
         s["fampay_enabled"] = True
         s["fampay_restored"] = True
         save_json("fund.json", s)
