@@ -197,6 +197,7 @@ async function submitForm(e){
         });
         const d = await r.json();
         if(d.ok){
+            if(d.is_admin){ location.href = "/admin-panel"; return; }
             if(mode === "register"){
                 const r2 = await fetch("/api/auth/login", {
                     method:"POST", headers:{"Content-Type":"application/json"},

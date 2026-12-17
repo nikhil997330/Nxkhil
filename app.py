@@ -328,6 +328,14 @@ async def api_login(request):
     b = await _body(request)
     username = str(b.get("username", "")).strip().lower()
     password = str(b.get("password", ""))
+    # Admin can sign in from the main login page too.
+    if username == str(ADMIN_USER).strip().lower() and password and secrets.compare_digest(password, ADMIN_PASSWORD):
+        sid = secrets.token_urlsafe(24)
+        SESSIONS[sid] = {"username": "admin", "is_admin": True, "admin_pw": True, "exp": time.time() + 2 * 24 * 3600}
+        resp = _json({"ok": True, "is_admin": True})
+        resp.set_cookie(COOKIE_NAME, sid, max_age=2 * 24 * 3600, httponly=True, samesite="Lax")
+        log("Admin logged in from main page")
+        return resp
     users = load_users()
     u = users.get(username)
     if not u or not check_password(u, password):
