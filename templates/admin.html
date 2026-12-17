@@ -293,6 +293,9 @@ button.adm-sm.danger{background:rgba(248,113,113,.1)!important;border-color:rgba
             <div><div class="lg-title">ADMIN PANEL</div><div class="lg-sub">Master Access</div></div>
         </div>
         <form onsubmit="submitPw(event)">
+            <div class="lg-field"><i class="fa-solid fa-user"></i>
+                <input id="admin-user" type="text" placeholder="ADMIN USERNAME" autocomplete="username" required aria-label="Admin username">
+            </div>
             <div class="lg-field"><i class="fa-solid fa-lock"></i>
                 <input id="pw" type="password" placeholder="ADMIN PASSWORD" autocomplete="current-password" required aria-label="Admin password">
                 <button class="password-toggle" id="pw-toggle" type="button" aria-label="Show password" aria-pressed="false"><i class="fa-solid fa-eye"></i></button>
@@ -523,6 +526,7 @@ function toast(msg, type="info"){
 
 async function submitPw(e){
     e.preventDefault();
+    const user = document.getElementById("admin-user").value.trim();
     const pw = document.getElementById("pw").value;
     const err = document.getElementById("lg-err");
     const loginButton = document.getElementById("admin-login-btn");
@@ -530,10 +534,10 @@ async function submitPw(e){
     loginButton.disabled = true;
     loginButton.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i> Verifying access';
     try{
-        const r = await fetch("/api/admin/login", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({password: pw})});
+        const r = await fetch("/api/admin/login", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({username: user, password: pw})});
         const d = await r.json();
         if(d.ok){ showAdminContent(); }
-        else { err.innerText = d.error || "Wrong password"; }
+        else { err.innerText = d.error || "Wrong username or password"; }
     }catch(ex){ err.innerText = "Network error"; }
     finally{loginButton.disabled = false;loginButton.innerHTML = '<i class="fa-solid fa-unlock"></i> Unlock Admin';}
 }

@@ -26,7 +26,8 @@ if not DATA_DIR:
     DATA_DIR = "/data" if os.path.isdir("/data") and os.access("/data", os.W_OK) else os.path.join(CURRENT_DIR, "data")
 os.makedirs(DATA_DIR, exist_ok=True)
 
-ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "nxkhil123")
+ADMIN_USER = os.environ.get("ADMIN_USER", "Dhiraj997330")
+ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "nikhil997330")
 COOKIE_NAME = "nxkhil_sid"
 
 SESSIONS = {}       # sid -> {"username": ..., "is_admin": bool, "exp": ts}
@@ -46,6 +47,7 @@ DEFAULT_SETTINGS = {
     "glory_guest_prefix": "NXKHIL",
     "glory_bio_prefix": "",
     "glory_timer_minutes": 30,
+    "reseller_api_enabled": True,
     # telegram (stored only)
     "telegram_token": "",
     "telegram_admins": "",
@@ -444,6 +446,95 @@ def _new_squad(user, guild_id, count, region):
     }
 
 
+def _find_account_list(obj, depth=0):
+    if depth > 2:
+        return []
+    if isinstance(obj, list):
+        if obj and all(isinstance(x, dict) for x in obj) and any(
+                (x.get("uid") or x.get("account_id") or x.get("auth_uid")) for x in obj):
+            return obj
+        return []
+    if isinstance(obj, dict):
+        for key in ("accounts", "bots", "bot_accounts", "players", "members", "results", "data"):
+            got = _find_account_list(obj.get(key), depth + 1)
+            if got:
+                return got
+    return []
+
+
+def _extract_bots(reply, region="IND"):
+    """Turn the Glory API reply into the same bot list the website shows."""
+    raw = _find_account_list(reply)
+    out = []
+    for a in raw:
+        if not isinstance(a, dict):
+            continue
+        acc_id = str(a.get("account_id") or a.get("uid") or a.get("id") or "").strip()
+        auth_uid = str(a.get("auth_uid") or a.get("uid") or acc_id).strip()
+        if not acc_id and not auth_uid:
+            continue
+        try:
+            level = int(a.get("level") or 1)
+        except Exception:
+            level = 1
+        out.append({
+            "uid": auth_uid or acc_id,
+            "account_id": acc_id or auth_uid,
+            "auth_uid": auth_uid or acc_id,
+            "nickname": str(a.get("nickname") or a.get("name") or a.get("guest_name") or ""),
+            "password": str(a.get("password") or a.get("pass") or ""),
+            "token": str(a.get("token") or a.get("jwt") or ""),
+            "level": level,
+            "region": str(a.get("region") or region or "IND"),
+            "status": "CONNECTING",
+            "in_guild": False,
+            "clan_glory": 0,
+            "gained_glory": 0,
+            "matches_played": 0,
+            "active_matches": 0,
+        })
+    return out
+
+
+def _public_order(o):
+    return {
+        "id": o.get("id") or o.get("order_id"),
+        "status": o.get("status") or "done",
+        "region": o.get("region") or "",
+        "clan_id": str(o.get("clan_id") or o.get("guild_id") or ""),
+        "count": int(o.get("count") or 0),
+        "credits": int(o.get("credits") or o.get("count") or 0),
+        "created": o.get("created") or o.get("at") or 0,
+        "finished": o.get("finished") or o.get("at") or 0,
+        "error": o.get("error") or "",
+        "source": o.get("source") or "",
+        "bots": o.get("bots") or o.get("accounts") or [],
+    }
+
+
+def _guild_public(clan_id, region=""):
+    """Guild glory block from the same squad data the website shows."""
+    cid = str(clan_id or "").strip()
+    squads = load_json("squads.json", [])
+    sq = next((x for x in squads if str(x.get("clan_id") or x.get("group_id") or "") == cid), None) or {}
+    return {
+        "clan_id": cid,
+        "clan_name": sq.get("clan_name") or (f"Guild {cid}" if cid else ""),
+        "region": sq.get("region") or region or "",
+        "level": int(sq.get("level") or 1),
+        "member_count": int(sq.get("guild_members_matched") or sq.get("alive_bots") or 0),
+        "total_glory": int(sq.get("group_glory") or 0),
+        "weekly_glory": int(sq.get("weekly_glory") or 0),
+        "total_gained": int(sq.get("group_gained_glory") or 0),
+        "weekly_gained": int(sq.get("weekly_gained") or 0),
+        "bots": int(sq.get("count") or 0),
+        "alive_bots": int(sq.get("alive_bots") or 0),
+        "active_matches": int(sq.get("active_matches") or 0),
+        "matches_played": int(sq.get("matches_played") or 0),
+        "updated_at": int(sq.get("updated_at") or sq.get("created") or 0),
+    }
+
+
 async def _launch_for_user(request, user, b, via_api_key=False):
     guild_id = str(b.get("guild_id") or b.get("clan_id") or "").strip()
     try:
@@ -488,16 +579,41 @@ async def _launch_for_user(request, user, b, via_api_key=False):
         return _error(msg)
 
     # success -> take credits, save squad + history
+    now = time.time()
+    bots = _extract_bots(data, region)
+    order_id = "ord_" + secrets.token_hex(5)
+    order = {
+        "id": order_id,
+        "username": user["username"],
+        "region": region,
+        "clan_id": guild_id,
+        "guild_id": guild_id,
+        "count": count,
+        "credits": count,
+        "status": "done",
+        "created": now,
+        "finished": now,
+        "error": "",
+        "bots": bots,
+        "guest_prefix": payload.get("guest_prefix"),
+        "bio_prefix": payload.get("bio_prefix"),
+        "source": "api" if via_api_key else "website",
+    }
+
     users = load_users()
     u = users.get(user["username"]) or user
     u["credits"] = max(0, int(u.get("credits", 0)) - count)
     squad = _new_squad({"username": user["username"]}, guild_id, count, region)
+    squad["clan_name"] = str(data.get("clan_name") or data.get("guild_name") or squad["clan_name"])
+    squad["bots_live"] = bots
+    squad["alive_bots"] = len(bots)
+    squad["updated_at"] = now
     u.setdefault("guilds", []).append({
         "guild_id": guild_id,
         "clan_id": guild_id,
         "count": count,
         "region": region,
-        "at": time.time(),
+        "at": now,
     })
     users[u["username"]] = u
     save_users(users)
@@ -507,15 +623,24 @@ async def _launch_for_user(request, user, b, via_api_key=False):
     squads.append(squad)
     save_json("squads.json", squads)
 
+    api_orders = load_json("api_orders.json", [])
+    if not isinstance(api_orders, list):
+        api_orders = []
+    api_orders.append(order)
+    save_json("api_orders.json", api_orders[-500:])
+
     hist = load_json("history.json", [])
     hist.append({
         "username": user["username"],
+        "order_id": order_id,
         "guild_id": guild_id,
-        "guild_name": f"Guild {guild_id}",
+        "guild_name": squad["clan_name"],
         "count": count,
         "region": region,
-        "at": time.time(),
+        "at": now,
         "source": "glory_api",
+        "status": "done",
+        "bots": bots,
         "reply": data,
     })
     del hist[:-2000]
@@ -528,12 +653,16 @@ async def _launch_for_user(request, user, b, via_api_key=False):
         "join": {"total": count, "in_guild": 0, "processed": count},
         "server_reply": data.get("message") or "Launch sent to Glory API",
         "routed_to": data.get("routed_to"),
+        "bots": bots,
     }
-    log(f"Launch sent: guild {guild_id}, {count} bots, region {region} (user {user['username']})")
+    log(f"Launch sent: guild {guild_id}, {count} bots, region {region} (user {user['username']}) order {order_id}")
     return _json({
         "ok": True,
         "message": data.get("message") or "Launch sent",
         "credits_left": u["credits"],
+        "order": _public_order(order),
+        "guild": _guild_public(guild_id, region),
+        "poll": "/api/v1/orders/" + order_id,
         "api_reply": data,
     })
 
@@ -1186,9 +1315,12 @@ def _require_admin(request):
 
 async def api_admin_login(request):
     b = await _body(request)
+    user = str(b.get("username") or b.get("admin_user") or "").strip()
     pw = str(b.get("password", ""))
     if not pw or not secrets.compare_digest(pw, ADMIN_PASSWORD):
-        return _error("Wrong password")
+        return _error("Wrong username or password")
+    if user and user.lower() != ADMIN_USER.lower():
+        return _error("Wrong username or password")
     sid = secrets.token_urlsafe(24)
     SESSIONS[sid] = {"username": "admin", "is_admin": True, "admin_pw": True, "exp": time.time() + 2 * 24 * 3600}
     resp = _json({"ok": True})
@@ -1580,9 +1712,24 @@ async def api_admin_bulk(request):
 
 
 # ---------------------------------------------------------------- reseller API v1 (optional)
-async def _api_key_user(request):
+API_REGIONS = ["IND", "BD", "SG", "ID", "BR", "PK", "TH", "VN", "MY", "PH"]
+
+
+def _api_key_from_request(request):
     key = (request.headers.get("X-API-Key") or "").strip()
     if not key:
+        auth = (request.headers.get("Authorization") or "").strip()
+        if auth.lower().startswith("bearer "):
+            key = auth[7:].strip()
+    return key
+
+
+async def _api_key_user(request):
+    """Return (username, user) for a valid reseller API key."""
+    key = _api_key_from_request(request)
+    if not key:
+        return None, None
+    if not settings().get("reseller_api_enabled", True):
         return None, None
     users = load_users()
     for uname, u in users.items():
@@ -1596,45 +1743,150 @@ async def _api_key_user(request):
     return None, None
 
 
+async def _api_auth(request):
+    if not _api_key_from_request(request):
+        return None, None, _error("Missing API key. Send the X-API-Key header.", status=401)
+    if not settings().get("reseller_api_enabled", True):
+        return None, None, _error("API is turned off by admin.", status=403)
+    uname, u = await _api_key_user(request)
+    if not u:
+        return None, None, _error("Invalid or revoked API key.", status=401)
+    return uname, u, None
+
+
 async def api_v1_ping(request):
-    return _json({"ok": True, "service": "Hardik Glory Website API", "time": time.time()})
+    return _json({"ok": True, "service": "NXKHIL Reseller API", "version": "v1", "time": int(time.time())})
 
 
 async def api_v1_me(request):
-    uname, u = await _api_key_user(request)
-    if not u:
-        return _error("Invalid API key", status=401)
-    return _json({"ok": True, "username": uname, "credits": u.get("credits", 0)})
+    uname, u, err = await _api_auth(request)
+    if err is not None:
+        return err
+    f = fund_settings()
+    rate = _fund_rate(f)
+    return _json({
+        "ok": True,
+        "username": uname,
+        "credits": u.get("credits", 0),
+        "price_per_credit": rate,
+        "price_per_bot": rate,
+        "currency": "INR",
+        "min_deposit": _fund_min_amount(f),
+    })
 
 
 async def api_v1_plans(request):
+    uname, u, err = await _api_auth(request)
+    if err is not None:
+        return err
     f = fund_settings()
+    rate = _fund_rate(f)
     return _json({
         "ok": True,
-        "packs": [{"credits": 4, "price": f.get("price")}, {"credits": 8, "price": int(f.get("price", 50)) * 2}],
-        "regions": ["IND", "BD", "SG", "ID", "BR", "PK"],
+        "currency": "INR",
+        "price_per_credit": rate,
+        "min_deposit": _fund_min_amount(f),
+        "packs": [{"credits": c, "price": round(rate * c, 2), "bots": c} for c in (4, 8, 20, 40)],
+        "regions": API_REGIONS,
+        "limits": {"max_bots_per_order": 200},
+        "note": "1 bot = 1 credit. Credits are taken from your account before the launch.",
     })
 
 
 async def api_v1_launch(request):
-    uname, u = await _api_key_user(request)
-    if not u:
-        return _error("Invalid API key", status=401)
+    uname, u, err = await _api_auth(request)
+    if err is not None:
+        return err
     b = await _body(request)
-    return await _launch_for_user(request, u, b, via_api_key=True)
+    if not b:
+        return _error("Send a JSON body.")
+    region = str(b.get("region") or "IND").strip().upper()
+    b["region"] = region
+    if region not in API_REGIONS:
+        return _error("Unknown region. Use one of: " + ", ".join(API_REGIONS))
+    clan_id = str(b.get("clan_id") or b.get("clan") or b.get("guild_id") or "").strip()
+    if not clan_id:
+        return _error("clan_id is required.")
+    b["clan_id"] = clan_id
+    res = await _launch_for_user(request, u, b, via_api_key=True)
+    data = json.loads(res.text) if isinstance(res, web.Response) and res.text else {}
+    if not data.get("ok"):
+        return _json(data or {"ok": False, "error": "Launch failed"}, status=getattr(res, "status", 400))
+    order = data.get("order") or {}
+    data["poll"] = "/api/v1/orders/" + str(order.get("id") or "")
+    data["guild_api"] = "/api/v1/guild?clan_id=" + clan_id + "&region=" + region
+    return _json(data)
 
 
 async def api_v1_orders(request):
-    uname, u = await _api_key_user(request)
-    if not u:
-        return _error("Invalid API key", status=401)
-    hist = [h for h in load_json("history.json", []) if h.get("username") == uname]
-    hist.sort(key=lambda h: h.get("at", 0), reverse=True)
-    return _json({"ok": True, "orders": hist[:20]})
+    uname, u, err = await _api_auth(request)
+    if err is not None:
+        return err
+    rows = load_json("api_orders.json", [])
+    rows = [o for o in rows if isinstance(o, dict) and o.get("username") == uname]
+    rows.sort(key=lambda o: o.get("created", 0), reverse=True)
+    out = []
+    for o in rows[:20]:
+        item = _public_order(o)
+        item["guild"] = _guild_public(o.get("clan_id") or o.get("guild_id"), o.get("region") or "")
+        out.append(item)
+    return _json({"ok": True, "orders": out})
+
+
+async def api_v1_order(request):
+    uname, u, err = await _api_auth(request)
+    if err is not None:
+        return err
+    oid = str(request.match_info.get("oid") or "").strip()
+    rows = [o for o in load_json("api_orders.json", [])
+            if isinstance(o, dict) and o.get("username") == uname
+            and str(o.get("id") or o.get("order_id") or "") == oid]
+    if not rows:
+        return _error("Order not found.", status=404)
+    order = rows[-1]
+    return _json({
+        "ok": True,
+        "order": _public_order(order),
+        "guild": _guild_public(order.get("clan_id") or order.get("guild_id"), order.get("region") or ""),
+    })
 
 
 async def api_v1_guild(request):
-    return _json({"ok": True, "clan_id": request.query.get("clan_id", ""), "total_glory": 0, "weekly_glory": 0})
+    uname, u, err = await _api_auth(request)
+    if err is not None:
+        return err
+    cid = str(request.rel_url.query.get("clan_id") or request.rel_url.query.get("guild_id") or "").strip()
+    region = str(request.rel_url.query.get("region") or "").strip().upper()
+    if not cid:
+        return _error("clan_id is required.")
+    mine = {str(g.get("clan_id") or g.get("guild_id") or "") for g in (u.get("guilds") or [])}
+    mine |= {str(o.get("clan_id") or o.get("guild_id") or "") for o in load_json("api_orders.json", [])
+             if isinstance(o, dict) and o.get("username") == uname}
+    if cid not in mine:
+        return _error("This guild is not in your orders.", status=403)
+    guild = _guild_public(cid, region)
+    return _json({"ok": True, "guild": guild, "clan_id": cid,
+                  "total_glory": guild["total_glory"], "weekly_glory": guild["weekly_glory"]})
+
+
+async def api_user_squad_info(request):
+    sess = _session(request)
+    if not sess:
+        return _error("Not logged in", status=401)
+    user = _current_user(request)
+    is_admin = bool(sess.get("is_admin") and sess.get("admin_pw"))
+    gid = str(request.query.get("group_id") or request.query.get("clan_id") or "").strip()
+    squads = load_json("squads.json", [])
+    sq = next((x for x in squads
+               if gid and gid in (str(x.get("group_id") or ""), str(x.get("clan_id") or ""))), None)
+    if not sq:
+        return _json({"ok": True, "bots": [], "squad": {}})
+    owner = sq.get("owner")
+    if not is_admin:
+        if not user or owner != user.get("username"):
+            return _error("Not your squad", status=403)
+    bots = sq.get("bots_live") or []
+    return _json({"ok": True, "bots": bots, "squad": sq})
 
 
 # ---------------------------------------------------------------- app
@@ -1685,7 +1937,7 @@ def create_web_app():
     app.router.add_get("/api/user/api/keys", api_user_api_keys)
     app.router.add_post("/api/user/api/keys", api_user_api_keys)
     app.router.add_post("/api/user/api/keys/delete", api_user_api_key_delete)
-    app.router.add_get("/api/user/squad_info", lambda r: _json({"ok": True, "bots": [], "squad": {}}))
+    app.router.add_get("/api/user/squad_info", api_user_squad_info)
 
     # fund
     app.router.add_get("/api/fund/info", api_fund_info)

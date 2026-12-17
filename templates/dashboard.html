@@ -1970,21 +1970,21 @@ function apiDocsHtml(){
     const curl = 'curl -X POST ' + base + '/api/v1/launch \\\n'
         + '  -H "X-API-Key: YOUR_KEY" \\\n'
         + '  -H "Content-Type: application/json" \\\n'
-        + '  -d \'{"region":"IND","clan_id":"3101807266","count":4}\'';
+        + '  -d \'{"region":"IND","clan_id":"3101807266","count":4,"guest_prefix":"RAHUL","bio_prefix":"Team RAHUL"}\'';
     return ''
         + '<div style="margin-bottom:8px"><b>Base URL:</b> <code>' + esc(base) + '</code></div>'
-        + '<div style="margin-bottom:8px"><b>Header:</b> <code>X-API-Key: YOUR_KEY</code></div>'
+        + '<div style="margin-bottom:8px"><b>Header:</b> <code>X-API-Key: YOUR_KEY</code> (or <code>Authorization: Bearer YOUR_KEY</code>)</div>'
         + '<div style="margin-bottom:6px"><b>1.</b> <code>GET /api/v1/me</code> - your credits and price</div>'
         + '<div style="margin-bottom:6px"><b>2.</b> <code>GET /api/v1/plans</code> - packs, prices, regions</div>'
-        + '<div style="margin-bottom:6px"><b>3.</b> <code>POST /api/v1/launch</code> - start bots (credits are taken now)</div>'
-        + '<div style="margin-bottom:6px"><b>4.</b> <code>GET /api/v1/orders/ORDER_ID</code> - status, UID, password and guild glory</div>'
-        + '<div style="margin-bottom:6px"><b>5.</b> <code>GET /api/v1/orders</code> - your last 20 orders, each with guild glory</div>'
-        + '<div style="margin-bottom:6px"><b>6.</b> <code>GET /api/v1/guild?clan_id=3101807266&amp;region=IND</code> - full guild glory (total, weekly, gained, level, members)</div>'
+        + '<div style="margin-bottom:6px"><b>3.</b> <code>POST /api/v1/launch</code> - start bots. Body: <code>region</code>, <code>clan_id</code> (or <code>guild_id</code>), <code>count</code>, optional <code>guest_prefix</code> (bot name) and <code>bio_prefix</code> (bio)</div>'
+        + '<div style="margin-bottom:6px"><b>4.</b> <code>GET /api/v1/orders/ORDER_ID</code> - bots (UID, password, nickname), guild glory - same data the website shows</div>'
+        + '<div style="margin-bottom:6px"><b>5.</b> <code>GET /api/v1/orders</code> - your last 20 orders with bots and guild glory</div>'
+        + '<div style="margin-bottom:6px"><b>6.</b> <code>GET /api/v1/guild?clan_id=3101807266&amp;region=IND</code> - guild glory (total, weekly, gained, level, members)</div>'
         + '<div style="margin:10px 0 4px"><b>Launch example</b></div>'
         + '<pre style="white-space:pre-wrap;word-break:break-all;background:#141310;border:1px solid #2c2a24;border-radius:8px;padding:10px;font-size:11.5px;color:#e6dfc9">' + esc(curl) + '</pre>'
         + '<div style="margin:10px 0 4px"><b>Answer</b></div>'
-        + '<pre style="white-space:pre-wrap;word-break:break-all;background:#141310;border:1px solid #2c2a24;border-radius:8px;padding:10px;font-size:11.5px;color:#e6dfc9">' + esc('{"ok":true,"order":{"id":"ord_ab12cd34","status":"running"},"credits_left":8}') + '</pre>'
-        + '<div style="margin-top:8px;color:#a9a79b">Bots take about 1-3 minutes. If a launch fails, the credits go back to your account.</div>';
+        + '<pre style="white-space:pre-wrap;word-break:break-all;background:#141310;border:1px solid #2c2a24;border-radius:8px;padding:10px;font-size:11.5px;color:#e6dfc9">' + esc('{"ok":true,"order":{"id":"ord_ab12cd34","status":"done","clan_id":"3101807266","count":4,"bots":[{"uid":"123","password":"...","nickname":"RAHUL"}]},"guild":{"clan_id":"3101807266","total_glory":0},"credits_left":8,"poll":"/api/v1/orders/ord_ab12cd34"}') + '</pre>'
+        + '<div style="margin-top:8px;color:#a9a79b">Every launch is saved. The API gives the same bots and guild glory that the website shows after launch.</div>';
 }
 
 async function loadApiKeys(){
