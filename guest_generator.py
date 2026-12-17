@@ -579,7 +579,7 @@ class GarenaClient:
         self.last_error = ""
 
     # ── 1. Register Guest (from gen.py register_guest) ──
-    def register_guest(self, password: str, retries: int = 3) -> Optional[str]:
+    def register_guest(self, password: str, retries: int = 5) -> Optional[str]:
         """Register a new guest account. Returns uid as str."""
         url = Config.URL_GUEST_REGISTER
         payload = {
@@ -598,24 +598,24 @@ class GarenaClient:
             "Accept-Encoding": "gzip",
             "Authorization": f"Signature {sig}",
         }
-        for _ in range(retries):
+        for attempt in range(retries):
             try:
                 r = self.session.post(url, data=body, headers=headers, timeout=15, verify=False)
                 if r.status_code != 200:
                     self.last_error = f"guest register HTTP {r.status_code}"
-                    time.sleep(0.1)
+                    time.sleep(min(10.0, 1.5 * (2 ** attempt) + random.uniform(0.2, 0.8)) if r.status_code in (429, 503) else 0.5 * (attempt + 1))
                     continue
                 d = r.json()
                 if d.get("code") != 0:
                     self.last_error = f"guest register code {d.get('code')}"
-                    time.sleep(0.1)
+                    time.sleep(0.8)
                     continue
                 uid = d.get("data", {}).get("uid")
                 if uid:
                     return str(uid)
             except Exception as e:
                 self.last_error = f"guest register error: {e}"
-                time.sleep(0.1)
+                time.sleep(0.8)
         return None
 
     # ── 2. Get Token (from gen.py get_token) ──
@@ -641,7 +641,7 @@ class GarenaClient:
                 r = self.session.post(url, data=payload, headers=headers, timeout=30, verify=False)
                 if r.status_code != 200:
                     self.last_error = f"token grant HTTP {r.status_code}"
-                    time.sleep(0.1)
+                    time.sleep(0.8)
                     continue
                 d = r.json()
                 at = d.get("access_token")
@@ -655,7 +655,7 @@ class GarenaClient:
                 self.last_error = f"token grant code {d.get('code')}"
             except Exception as e:
                 self.last_error = f"token grant error: {e}"
-                time.sleep(0.1)
+                time.sleep(0.8)
         return None
 
     # ── 3. Major Register (from gen.py send_major_register) ──
@@ -699,7 +699,7 @@ class GarenaClient:
                     r = self.session.post(Config.URL_MAJOR_REGISTER, data=encrypted, headers=headers, timeout=30, verify=False)
                     if r.status_code != 200:
                         self.last_error = f"MajorRegister HTTP {r.status_code} ({rel})"
-                        time.sleep(0.1)
+                        time.sleep(0.8)
                         continue
                     proto = decode_protobuf_dict(r.content)
                     aid = proto.get("3", {}).get("data") or proto.get(3, {}).get("data") if isinstance(proto.get("3") or proto.get(3), dict) else None
@@ -712,7 +712,7 @@ class GarenaClient:
                         return int(v["data"] if isinstance(v, dict) else v)
                 except Exception as e:
                     self.last_error = f"MajorRegister error: {e}"
-                    time.sleep(0.1)
+                    time.sleep(0.8)
         return None
 
     # ── 4. Send Newbie Choice (from gen.py send_newbie) ──
@@ -741,9 +741,9 @@ class GarenaClient:
                     r = self.session.post(Config.URL_NEWBIE_CHOICE, headers=headers, data=encrypted, timeout=30, verify=False)
                     if r.status_code == 200:
                         return True
-                    time.sleep(0.1)
+                    time.sleep(0.8)
                 except Exception:
-                    time.sleep(0.1)
+                    time.sleep(0.8)
         return False
 
     # ── 5. Send Choose Region (from gen.py send_choose_region) ──
@@ -774,9 +774,9 @@ class GarenaClient:
                 r = self.session.post(url, headers=headers, data=body, timeout=30, verify=False)
                 if r.status_code == 200:
                     return True
-                time.sleep(0.1)
+                time.sleep(0.8)
             except Exception:
-                time.sleep(0.1)
+                time.sleep(0.8)
         return False
 
     # ── Helper: Major Login (unchanged from original, but kept for compatibility) ──
@@ -1161,7 +1161,7 @@ class AccountGenerator:
 
             except Exception as e:
                 _p(f"Generator error: {e}")
-                time.sleep(0.1)
+                time.sleep(0.8)
 
         return None
 
@@ -1203,7 +1203,7 @@ class AccountGenerator:
                 return retry_acc
             return None
 
-        max_workers = min(max(1, count), 20)
+        max_workers = min(max(1, count), 4)
         with ThreadPoolExecutor(max_workers=max_workers) as pool:
             futures = [pool.submit(_worker, idx) for idx in range(1, count + 1)]
             for fut in as_completed(futures):

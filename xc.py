@@ -39,6 +39,13 @@ OB_VERSION = "OB56"
 JOIN_RELEASES = ("OB56", "OB55", "OB54")
 REGION_BASES = {
     "IND": "https://client.ind.freefiremobile.com",
+    "BD": "https://clientbp.ggblueshark.com",
+    "SG": "https://clientbp.ggblueshark.com",
+    "ID": "https://clientbp.ggblueshark.com",
+    "PK": "https://clientbp.ggblueshark.com",
+    "ME": "https://clientbp.ggblueshark.com",
+    "BR": "https://client.us.freefiremobile.com",
+    "US": "https://client.us.freefiremobile.com",
 }
 
 MAX_WORKERS = 200
@@ -192,7 +199,7 @@ def load_jwt_json(path: str) -> list:
 
 def RishuxRequest(base_url: str, jwt: str, payload: bytes, release: str = None):
     headers = {
-        "Host": base_url.replace("https://", "").replace("http://", ""),
+        "Host": base_url.replace("https://", "").replace("http://", "").split("/")[0],
         "User-Agent": "UnityPlayer/2022.3.47f1 (UnityWebRequest/1.0, libcurl/8.5.0-DEV)",
         "Accept": "*/*",
         "Accept-Encoding": "deflate, gzip",
@@ -258,7 +265,7 @@ def process_record(rec, guild_id, stats, total):
             break
         if status == 200:
             break
-        if isinstance(body, bytes) and (b"PROTOCOL_NOT_AVAILABLE" in body or b"signature is invalid" in body.lower()):
+        if isinstance(body, bytes) and b"PROTOCOL_NOT_AVAILABLE" in body:
             # Other hosts give the same answer, no point in retrying them.
             break
 
