@@ -32,7 +32,9 @@ UNLIMITED_CREDITS = 999999999  # admin account never runs out of credits
 COOKIE_NAME = "nxkhil_sid"
 
 SESSIONS = {}       # sid -> {"username": ..., "is_admin": bool, "exp": ts}
-LOGS = []           # [{"time","level","message"}]
+LOGS = []
+_LAST_SYNC = 0.0
+           # [{"time","level","message"}]
 PROGRESS = {"creating": False, "until": 0, "meta": {}}
 
 DEFAULT_SETTINGS = {
@@ -516,6 +518,118 @@ def _extract_bots(reply, region="IND"):
     return out
 
 
+def _bots_from_team(team, region="IND"):
+    bots = []
+    for a in (team.get("accounts") or []):
+        if not isinstance(a, dict):
+            continue
+        auth_uid = str(a.get("uid") or a.get("account_id") or "").strip()
+        acc_id = str(a.get("account_id") or a.get("uid") or "").strip()
+        if not auth_uid and not acc_id:
+            continue
+        try:
+            level = int(a.get("level") or 1)
+        except Exception:
+            level = 1
+        bots.append({
+            "uid": auth_uid or acc_id,
+            "account_id": acc_id or auth_uid,
+            "auth_uid": auth_uid or acc_id,
+            "nickname": str(a.get("nickname") or ""),
+            "password": str(a.get("password") or ""),
+            "token": str(a.get("jwt_token") or a.get("token") or ""),
+            "level": level,
+            "region": str(team.get("region") or region or "IND"),
+            "status": str(a.get("status") or ("ONLINE" if a.get("in_guild") else "CONNECTING")),
+            "in_guild": bool(a.get("in_guild")),
+            "clan_glory": int(a.get("clan_glory") or a.get("weekly_glory") or 0),
+            "gained_glory": int(a.get("gained_glory") or 0),
+            "matches_played": int(a.get("matches_played") or 0),
+            "active_matches": int(a.get("active_matches") or 0),
+        })
+    return bots
+
+
+def _apply_info_to_squad(guild_id, info, region=""):
+    """Save the same bots + guild data from Glory API /api/v1/info into squads/orders."""
+    if not isinstance(info, dict) or not info.get("ok"):
+        return None
+    gid = str(guild_id)
+    teams = [t for t in (info.get("teams") or [])
+             if isinstance(t, dict) and str(t.get("clan_id") or t.get("group_id") or "") == gid]
+    team = max(teams, key=lambda t: float(t.get("created_at") or 0)) if teams else None
+    clan_info = {}
+    if team and isinstance(team.get("clan_info"), dict):
+        clan_info = team["clan_info"]
+    if not clan_info:
+        clans = ((info.get("stats") or {}).get("clans") or {})
+        if isinstance(clans, dict) and isinstance(clans.get(gid), dict):
+            clan_info = clans[gid]
+    if not team and not clan_info:
+        return None
+    now = time.time()
+    bots = _bots_from_team(team, region) if team else []
+
+    squads = load_json("squads.json", [])
+    sq = next((x for x in squads
+               if gid in (str(x.get("group_id") or ""), str(x.get("clan_id") or ""))), None)
+    if sq is not None:
+        if bots:
+            sq["bots_live"] = bots
+            sq["alive_bots"] = int(team.get("alive_bots") if team and team.get("alive_bots") is not None else len(bots))
+        if team:
+            sq["group_id"] = str(team.get("group_id") or sq.get("group_id") or gid)
+            sq["clan_name"] = str(team.get("clan_name") or clan_info.get("clan_name") or sq.get("clan_name") or f"Guild {gid}")
+            sq["active_matches"] = int(team.get("active_matches") or 0)
+            sq["matches_played"] = int(team.get("matches_played") or 0)
+            sq["guild_members_matched"] = int(team.get("guild_members_matched") or 0)
+        if clan_info:
+            sq["clan_name"] = str(clan_info.get("clan_name") or sq.get("clan_name") or f"Guild {gid}")
+            sq["level"] = int(clan_info.get("level") or sq.get("level") or 1)
+            sq["member_count"] = int(clan_info.get("member_count") or sq.get("member_count") or 0)
+            sq["total_glory"] = int(clan_info.get("total_glory") or 0)
+            sq["weekly_glory"] = int(clan_info.get("weekly_glory") or 0)
+            sq["group_glory"] = int(clan_info.get("total_glory") or 0)
+            sq["group_gained_glory"] = int(clan_info.get("total_gained") or clan_info.get("bots_gained") or 0)
+            sq["weekly_gained"] = int(clan_info.get("weekly_gained") or 0)
+            md = clan_info.get("member_details") or {}
+            for b in sq.get("bots_live") or []:
+                m = md.get(str(b.get("account_id") or "")) or md.get(str(b.get("uid") or ""))
+                if isinstance(m, dict):
+                    b["clan_glory"] = int(m.get("weekly_glory") or m.get("total_glory") or b.get("clan_glory") or 0)
+                    b["in_guild"] = True
+        sq["status"] = "running"
+        sq["updated_at"] = now
+        save_json("squads.json", squads)
+
+    if bots:
+        api_orders = load_json("api_orders.json", [])
+        if isinstance(api_orders, list):
+            changed = False
+            for o in reversed(api_orders):
+                if isinstance(o, dict) and str(o.get("clan_id") or o.get("guild_id") or "") == gid:
+                    o["bots"] = bots
+                    if clan_info:
+                        o["guild"] = _guild_public(gid, region)
+                    changed = True
+                    break
+            if changed:
+                save_json("api_orders.json", api_orders)
+    return sq
+
+
+async def _sync_guild_from_api(guild_id, region="", retries=1, delay=1.5):
+    """Fetch Glory API info and merge its bots/guild data into local squads."""
+    for attempt in range(max(1, retries)):
+        status, info = await glory_request("GET", "/api/v1/info", timeout=30)
+        sq = _apply_info_to_squad(guild_id, info, region)
+        if sq is not None:
+            return sq
+        if attempt + 1 < retries:
+            await asyncio.sleep(delay)
+    return None
+
+
 def _public_order(o):
     return {
         "id": o.get("id") or o.get("order_id"),
@@ -664,6 +778,23 @@ async def _launch_for_user(request, user, b, via_api_key=False):
     squads.append(squad)
     save_json("squads.json", squads)
 
+    if not bots:
+        # Direct API launch does not list bots in its reply. Pull them from /api/v1/info.
+        await _sync_guild_from_api(guild_id, region, retries=5, delay=1.5)
+        squads = load_json("squads.json", [])
+        sq2 = next((x for x in squads
+                    if guild_id in (str(x.get("group_id") or ""), str(x.get("clan_id") or ""))), None)
+        if sq2:
+            squad = sq2
+            bots = sq2.get("bots_live") or []
+            order["bots"] = bots
+            order["guild"] = _guild_public(guild_id, region)
+            hist_bots = bots
+        else:
+            hist_bots = bots
+    else:
+        hist_bots = bots
+
     api_orders = load_json("api_orders.json", [])
     if not isinstance(api_orders, list):
         api_orders = []
@@ -681,7 +812,7 @@ async def _launch_for_user(request, user, b, via_api_key=False):
         "at": now,
         "source": "glory_api",
         "status": "done",
-        "bots": bots,
+        "bots": hist_bots,
         "reply": data,
     })
     del hist[:-2000]
@@ -694,7 +825,7 @@ async def _launch_for_user(request, user, b, via_api_key=False):
         "join": {"total": count, "in_guild": 0, "processed": count},
         "server_reply": data.get("message") or "Launch sent to Glory API",
         "routed_to": data.get("routed_to"),
-        "bots": bots,
+        "bots": hist_bots,
     }
     log(f"Launch sent: guild {guild_id}, {count} bots, region {region} (user {user['username']}) order {order_id}")
     return _json({
@@ -727,7 +858,15 @@ async def api_stats(request):
         my = user["username"]
     else:
         my = None
+    global _LAST_SYNC
     squads = load_json("squads.json", [])
+    if squads and time.time() - _LAST_SYNC > 12:
+        _LAST_SYNC = time.time()
+        for s in squads:
+            gid = str(s.get("clan_id") or s.get("group_id") or "").split("_")[0]
+            if gid:
+                await _sync_guild_from_api(gid, s.get("region") or "")
+        squads = load_json("squads.json", [])
     if my and not is_admin:
         squads = [s for s in squads if s.get("owner") == my]
     total_bots = sum(int(s.get("count", 0) or 0) for s in squads)
@@ -1919,6 +2058,8 @@ async def api_user_squad_info(request):
     user = _current_user(request)
     is_admin = bool(sess.get("is_admin") and sess.get("admin_pw"))
     gid = str(request.query.get("group_id") or request.query.get("clan_id") or "").strip()
+    if gid:
+        await _sync_guild_from_api(gid.split("_")[0], request.query.get("region") or "")
     squads = load_json("squads.json", [])
     sq = next((x for x in squads
                if gid and gid in (str(x.get("group_id") or ""), str(x.get("clan_id") or ""))), None)
