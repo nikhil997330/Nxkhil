@@ -2057,7 +2057,7 @@ async def api_user_squad_info(request):
         return _error("Not logged in", status=401)
     user = _current_user(request)
     is_admin = bool(sess.get("is_admin") and sess.get("admin_pw"))
-    gid = str(request.query.get("group_id") or request.query.get("clan_id") or "").strip()
+    gid = str(request.query.get("guild_id") or request.query.get("group_id") or request.query.get("clan_id") or "").strip()
     if gid:
         await _sync_guild_from_api(gid.split("_")[0], request.query.get("region") or "")
     squads = load_json("squads.json", [])
