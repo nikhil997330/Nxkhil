@@ -240,10 +240,6 @@ async def serve_admin(request):
     return await _page("admin.html")
 
 
-async def serve_glory(request):
-    return await _page("glory.html")
-
-
 @web.middleware
 async def cors_middleware(request, handler):
     if request.method == "OPTIONS":
@@ -429,7 +425,7 @@ async def _launch_for_user(request, user, b, via_api_key=False):
     if not s.get("glory_enabled", True):
         return _error("Glory API launches are turned off by admin.")
     if not str(s.get("glory_api_key", "")).strip():
-        return _error("Glory API key is not set. Open Admin Panel -> Glory API and save the key.")
+        return _error("Glory API key is not set. Admin: Home par Glory API Settings me key save karo.")
 
     users = load_users()
     u = users.get(user["username"])
@@ -1245,7 +1241,6 @@ def create_web_app():
     app.router.add_get("/index", serve_index)
     app.router.add_get("/admin-panel", serve_admin)
     app.router.add_get("/admin-panel/", serve_admin)
-    app.router.add_get("/glory", serve_glory)
     if os.path.exists(ASSETS_DIR):
         app.router.add_static("/assets/", ASSETS_DIR, name="assets")
 

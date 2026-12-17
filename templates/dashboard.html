@@ -409,6 +409,27 @@ button:disabled{opacity:.5;cursor:not-allowed}
             </button>
         </div>
 
+        <!-- ADMIN: Glory API settings (sirf admin ko dikhta hai) -->
+        <div class="card" id="gapi-card" style="display:none">
+            <div class="card-head"><div class="card-ic"><i class="fa-solid fa-key"></i></div><div class="card-title">Glory API Settings (Admin)</div></div>
+            <div class="launch-caption"><i class="fa-solid fa-circle-info"></i><span>Bot launch isi API se hota hai. API Base URL aur API Key yahan daaliye. Save karne ke baad saare users ke launches isi API par jayenge.</span></div>
+            <div class="form-grid-2">
+                <div class="field"><label>API Base URL</label><input id="gapi-url" type="text" placeholder="https://akatsu-production.up.railway.app"></div>
+                <div class="field"><label>API Key</label><input id="gapi-key" type="password" placeholder="YOUR_API_KEY" autocomplete="off"></div>
+            </div>
+            <div class="form-grid-3">
+                <div class="field"><label>Guest Prefix</label><input id="gapi-guest" type="text" placeholder="NXKHIL"></div>
+                <div class="field"><label>Bio Prefix (optional)</label><input id="gapi-bio" type="text" placeholder="MY CUSTOM BIO"></div>
+                <div class="field"><label>Timer (minutes)</label><input id="gapi-timer" type="number" min="1" value="30"></div>
+            </div>
+            <div class="launch-footer">
+                <div class="lf-note"><i class="fa-solid fa-plug-circle-check" id="gapi-dot" style="color:#8a8a8a"></i><span id="gapi-status">Checking API…</span></div>
+                <label style="display:flex;align-items:center;gap:6px"><input id="gapi-en" type="checkbox" checked style="width:15px;height:15px"><span>API ON</span></label>
+            </div>
+            <button class="launch-btn" type="button" id="gapi-save" onclick="saveGloryApi()"><i class="fa-solid fa-floppy-disk"></i> Save &amp; Test API</button>
+            <div id="gapi-msg" class="msg"></div>
+        </div>
+
         <div class="card">
             <div class="groups-head">
                 <div class="gh-l"><div class="card-ic"><i class="fa-solid fa-folder-open"></i></div>
@@ -533,7 +554,6 @@ button:disabled{opacity:.5;cursor:not-allowed}
     <button class="nav-btn" data-tab="history" onclick="switchTab('history',this)"><i class="fa-solid fa-clock-rotate-left"></i>History</button>
     <button class="nav-btn" data-tab="api" onclick="switchTab('api',this)"><i class="fa-solid fa-code"></i>API</button>
     <button class="nav-btn" data-tab="account" onclick="switchTab('account',this)"><i class="fa-solid fa-user-gear"></i>Account</button>
-    <button class="nav-btn" type="button" onclick="location.href='/glory'"><i class="fa-solid fa-bolt"></i>Glory API</button>
 </nav>
 
 <!-- Add Fund Modal -->
@@ -704,6 +724,9 @@ async function loadMe(){
         document.getElementById("avatar-uname").innerText = "@" + d.username;
         const adminLink = document.getElementById("admin-link");
         if(adminLink) adminLink.style.display = d.is_admin ? "" : "none";
+        const gapiCard = document.getElementById("gapi-card");
+        if(gapiCard) gapiCard.style.display = d.is_admin ? "" : "none";
+        if(d.is_admin) loadGloryApi();
         if(d.is_admin){
             const acct = document.getElementById("page-account");
             if(acct && !document.getElementById("admin-panel-btn")){
@@ -1822,6 +1845,66 @@ async function launchGroup(){
     }
 }
 
+// Admin: Glory API settings (launch page par hi)
+async function loadGloryApi(){
+    if(!me.is_admin) return;
+    try{
+        const r = await fetch("/api/admin/settings");
+        const d = await r.json();
+        if(!d.ok) return;
+        document.getElementById("gapi-url").value = d.glory_api_url || "";
+        document.getElementById("gapi-key").value = d.glory_api_key || "";
+        document.getElementById("gapi-guest").value = d.glory_guest_prefix || "NXKHIL";
+        document.getElementById("gapi-bio").value = d.glory_bio_prefix || "";
+        document.getElementById("gapi-timer").value = d.glory_timer_minutes || 30;
+        document.getElementById("gapi-en").checked = d.glory_enabled !== false;
+        testGloryApi();
+    }catch(e){}
+}
+async function testGloryApi(){
+    const st = document.getElementById("gapi-status"), dot = document.getElementById("gapi-dot");
+    if(!st) return false;
+    st.innerText = "Checking API…"; dot.style.color = "#8a8a8a";
+    try{
+        const r = await fetch("/api/glory/info");
+        const d = await r.json();
+        if(d.ok){
+            const k = d.api_key || {};
+            st.innerText = "API connected" + (k.name ? " · " + k.name : "") + (k.launches_remaining !== undefined ? " · launches left: " + k.launches_remaining : "");
+            dot.style.color = "#3fbf7f";
+            return true;
+        }
+        st.innerText = "API error: " + (d.error || "not connected");
+        dot.style.color = "#ff5a5a";
+        return false;
+    }catch(e){ st.innerText = "API error: network"; dot.style.color = "#ff5a5a"; return false; }
+}
+async function saveGloryApi(){
+    const msg = document.getElementById("gapi-msg");
+    const btn = document.getElementById("gapi-save");
+    msg.className = "msg"; msg.innerText = "Saving…"; btn.disabled = true;
+    try{
+        const body = {
+            glory_api_url: document.getElementById("gapi-url").value.trim(),
+            glory_api_key: document.getElementById("gapi-key").value.trim(),
+            glory_guest_prefix: document.getElementById("gapi-guest").value.trim(),
+            glory_bio_prefix: document.getElementById("gapi-bio").value.trim(),
+            glory_timer_minutes: parseInt(document.getElementById("gapi-timer").value || "30", 10),
+            glory_enabled: document.getElementById("gapi-en").checked
+        };
+        const r = await fetch("/api/admin/settings", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(body)});
+        const d = await r.json();
+        if(d.ok){
+            const ok = await testGloryApi();
+            msg.className = ok ? "msg ok" : "msg err";
+            msg.innerText = ok ? "✅ Saved. API connected. Launches will use this API." : "✅ Saved, but API test failed. Check URL / key.";
+            toast("Glory API settings saved", "success");
+        } else {
+            msg.className = "msg err"; msg.innerText = "❌ " + (d.error || "Could not save");
+        }
+    }catch(e){ msg.className = "msg err"; msg.innerText = "❌ Network error"; }
+    btn.disabled = false;
+}
 // Redeem
 async function redeemCoupon(){
     const code = document.getElementById("coupon-input").value.trim().toUpperCase();
