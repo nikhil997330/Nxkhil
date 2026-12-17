@@ -20,7 +20,10 @@ from aiohttp import web
 CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
 TEMPLATES_DIR = os.path.join(CURRENT_DIR, "templates")
 ASSETS_DIR = os.path.join(CURRENT_DIR, "assets")
-DATA_DIR = (os.environ.get("DATA_DIR") or "").strip() or os.path.join(CURRENT_DIR, "data")
+DATA_DIR = (os.environ.get("DATA_DIR") or "").strip()
+if not DATA_DIR:
+    # Railway volume is mounted at /data; use it when present so data survives deploys.
+    DATA_DIR = "/data" if os.path.isdir("/data") and os.access("/data", os.W_OK) else os.path.join(CURRENT_DIR, "data")
 os.makedirs(DATA_DIR, exist_ok=True)
 
 ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "nxkhil123")
