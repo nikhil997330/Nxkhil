@@ -520,33 +520,73 @@ def _extract_bots(reply, region="IND"):
 
 def _bots_from_team(team, region="IND"):
     bots = []
+    # accounts carry password/token/account_id keyed by auth uid (uid).
+    acc_by_uid = {}
     for a in (team.get("accounts") or []):
-        if not isinstance(a, dict):
+        if isinstance(a, dict) and a.get("uid") is not None:
+            acc_by_uid[str(a.get("uid"))] = a
+    # bots_live carries live status, in_guild, glory and match counts.
+    live_list = team.get("bots_live") or team.get("bots") or []
+    for b in live_list:
+        if not isinstance(b, dict):
             continue
-        auth_uid = str(a.get("uid") or a.get("account_id") or "").strip()
-        acc_id = str(a.get("account_id") or a.get("uid") or "").strip()
+        auth_uid = str(b.get("uid") or b.get("auth_uid") or "").strip()
+        acc = acc_by_uid.get(auth_uid, {}) if auth_uid else {}
+        acc_id = str(acc.get("account_id") or b.get("account_id") or auth_uid).strip()
         if not auth_uid and not acc_id:
             continue
         try:
-            level = int(a.get("level") or 1)
+            level = int(b.get("level") or acc.get("level") or 1)
         except Exception:
             level = 1
+        status = str(b.get("status") or "").strip()
+        if not status:
+            status = "ONLINE" if b.get("in_guild") else "CONNECTING"
         bots.append({
             "uid": auth_uid or acc_id,
             "account_id": acc_id or auth_uid,
             "auth_uid": auth_uid or acc_id,
-            "nickname": str(a.get("nickname") or ""),
-            "password": str(a.get("password") or ""),
-            "token": str(a.get("jwt_token") or a.get("token") or ""),
+            "nickname": str(b.get("nickname") or acc.get("nickname") or ""),
+            "password": str(acc.get("password") or b.get("password") or ""),
+            "token": str(acc.get("jwt_token") or acc.get("token") or b.get("token") or ""),
             "level": level,
             "region": str(team.get("region") or region or "IND"),
-            "status": str(a.get("status") or ("ONLINE" if a.get("in_guild") else "CONNECTING")),
-            "in_guild": bool(a.get("in_guild")),
-            "clan_glory": int(a.get("clan_glory") or a.get("weekly_glory") or 0),
-            "gained_glory": int(a.get("gained_glory") or 0),
-            "matches_played": int(a.get("matches_played") or 0),
-            "active_matches": int(a.get("active_matches") or 0),
+            "status": status,
+            "in_guild": bool(b.get("in_guild")),
+            "clan_glory": int(b.get("clan_glory") or b.get("weekly_glory") or b.get("total_glory") or 0),
+            "gained_glory": int(b.get("gained_glory") or 0),
+            "matches_played": int(b.get("matches_played") or 0),
+            "active_matches": int(b.get("active_matches") or 0),
         })
+    # fallback: if no bots_live, fall back to accounts
+    if not bots:
+        for a in (team.get("accounts") or []):
+            if not isinstance(a, dict):
+                continue
+            auth_uid = str(a.get("uid") or a.get("account_id") or "").strip()
+            acc_id = str(a.get("account_id") or a.get("uid") or "").strip()
+            if not auth_uid and not acc_id:
+                continue
+            try:
+                level = int(a.get("level") or 1)
+            except Exception:
+                level = 1
+            bots.append({
+                "uid": auth_uid or acc_id,
+                "account_id": acc_id or auth_uid,
+                "auth_uid": auth_uid or acc_id,
+                "nickname": str(a.get("nickname") or ""),
+                "password": str(a.get("password") or ""),
+                "token": str(a.get("jwt_token") or a.get("token") or ""),
+                "level": level,
+                "region": str(team.get("region") or region or "IND"),
+                "status": str(a.get("status") or "CONNECTING"),
+                "in_guild": bool(a.get("in_guild")),
+                "clan_glory": int(a.get("clan_glory") or a.get("weekly_glory") or 0),
+                "gained_glory": int(a.get("gained_glory") or 0),
+                "matches_played": int(a.get("matches_played") or 0),
+                "active_matches": int(a.get("active_matches") or 0),
+            })
     return bots
 
 
