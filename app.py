@@ -28,6 +28,7 @@ os.makedirs(DATA_DIR, exist_ok=True)
 
 ADMIN_USER = os.environ.get("ADMIN_USER", "Dhiraj997330")
 ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "nikhil997330")
+UNLIMITED_CREDITS = 999999999  # admin account never runs out of credits
 COOKIE_NAME = "nxkhil_sid"
 
 SESSIONS = {}       # sid -> {"username": ..., "is_admin": bool, "exp": ts}
@@ -223,6 +224,14 @@ def _is_admin(request):
     return bool(sess and sess.get("is_admin"))
 
 
+def _ensure_admin_user():
+    users = load_users()
+    if "admin" not in users:
+        users["admin"] = new_user("admin", secrets.token_hex(16), 0)
+        save_users(users)
+    return users["admin"]
+
+
 def _json(data, status=200):
     return web.json_response(data, status=status)
 
@@ -330,6 +339,7 @@ async def api_login(request):
     password = str(b.get("password", ""))
     # Admin can sign in from the main login page too.
     if username == str(ADMIN_USER).strip().lower() and password and secrets.compare_digest(password, ADMIN_PASSWORD):
+        _ensure_admin_user()
         sid = secrets.token_urlsafe(24)
         SESSIONS[sid] = {"username": "admin", "is_admin": True, "admin_pw": True, "exp": time.time() + 2 * 24 * 3600}
         resp = _json({"ok": True, "is_admin": True})
@@ -366,12 +376,14 @@ async def api_me(request):
         return _error("Not logged in")
     if sess.get("is_admin") and sess.get("admin_pw"):
         # admin master session (from admin panel login)
+        admin_u = _ensure_admin_user()
         return _json({
             "ok": True,
             "username": "admin",
-            "credits": 0,
+            "credits": UNLIMITED_CREDITS,
+            "unlimited": True,
             "is_admin": True,
-            "guilds": [],
+            "guilds": admin_u.get("guilds", []),
         })
     u = _current_user(request)
     if not u:
@@ -562,9 +574,15 @@ async def _launch_for_user(request, user, b, via_api_key=False):
 
     users = load_users()
     u = users.get(user["username"])
+    sess = _session(request) or {}
+    admin_unlimited = bool(sess.get("is_admin") and (sess.get("admin_pw") or user["username"] == "admin"))
     if not u:
-        return _error("User not found")
-    if u.get("credits", 0) < count:
+        if admin_unlimited:
+            u = new_user(user["username"], secrets.token_hex(16), 0)
+            users[u["username"]] = u
+        else:
+            return _error("User not found")
+    if not admin_unlimited and u.get("credits", 0) < count:
         return _error(f"Insufficient credits (Need {count}, Have {u.get('credits', 0)})")
 
     payload = {
@@ -610,7 +628,8 @@ async def _launch_for_user(request, user, b, via_api_key=False):
 
     users = load_users()
     u = users.get(user["username"]) or user
-    u["credits"] = max(0, int(u.get("credits", 0)) - count)
+    if not admin_unlimited:
+        u["credits"] = max(0, int(u.get("credits", 0)) - count)
     squad = _new_squad({"username": user["username"]}, guild_id, count, region)
     squad["clan_name"] = str(data.get("clan_name") or data.get("guild_name") or squad["clan_name"])
     squad["bots_live"] = bots
@@ -667,7 +686,8 @@ async def _launch_for_user(request, user, b, via_api_key=False):
     return _json({
         "ok": True,
         "message": data.get("message") or "Launch sent",
-        "credits_left": u["credits"],
+        "credits_left": UNLIMITED_CREDITS if admin_unlimited else u["credits"],
+        "unlimited": admin_unlimited,
         "order": _public_order(order),
         "guild": _guild_public(guild_id, region),
         "poll": "/api/v1/orders/" + order_id,
@@ -1329,6 +1349,7 @@ async def api_admin_login(request):
         return _error("Wrong username or password")
     if user and user.lower() != ADMIN_USER.lower():
         return _error("Wrong username or password")
+    _ensure_admin_user()
     sid = secrets.token_urlsafe(24)
     SESSIONS[sid] = {"username": "admin", "is_admin": True, "admin_pw": True, "exp": time.time() + 2 * 24 * 3600}
     resp = _json({"ok": True})

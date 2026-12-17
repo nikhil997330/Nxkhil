@@ -721,11 +721,12 @@ async function loadMe(){
         const d = await r.json();
         if(!d.ok){ location.href = "/"; return; }
         me = d;
-        document.getElementById("credits-value").innerText = d.credits;
+        const credText = d.unlimited ? "Unlimited" : d.credits;
+        document.getElementById("credits-value").innerText = credText;
         const initial = (d.username || "U")[0].toUpperCase();
         document.getElementById("tb-avatar").innerText = initial;
         document.getElementById("acc-username").innerText = d.username;
-        document.getElementById("acc-credits").innerText = d.credits;
+        document.getElementById("acc-credits").innerText = credText;
         document.getElementById("avatar-uname").innerText = "@" + d.username;
         const adminLink = document.getElementById("admin-link");
         if(adminLink) adminLink.style.display = d.is_admin ? "" : "none";
@@ -756,7 +757,7 @@ function updateLaunchButton(){
     const btn = document.getElementById("launch-btn");
     const txt = document.getElementById("launch-text");
     if(btn.dataset.loading === "true") return;
-    if(me.credits >= count){
+    if(me.unlimited || me.credits >= count){
         btn.disabled = false;
         btn.classList.remove("insufficient");
         txt.innerText = "Launch Guild";
@@ -1780,7 +1781,7 @@ async function launchGroup(){
     const guestPrefix = document.getElementById("g-name").value.trim();
     const bioPrefix = document.getElementById("g-bio").value.trim();
     if(!clan){ toast("Enter Clan ID", "error"); return; }
-    if(me.credits < count){ toast("Not enough credits", "error"); return; }
+    if(!me.unlimited && me.credits < count){ toast("Not enough credits", "error"); return; }
 
     const launchButton = document.getElementById("launch-btn");
     launchButton.dataset.loading = "true";
@@ -1820,7 +1821,7 @@ async function launchGroup(){
         }
         toast("Guild launching...", "success");
         me.credits = d.credits_left;
-        document.getElementById("credits-value").innerText = d.credits_left;
+        document.getElementById("credits-value").innerText = d.unlimited ? "Unlimited" : d.credits_left;
         await loadMe();
 
         let finished = false;
