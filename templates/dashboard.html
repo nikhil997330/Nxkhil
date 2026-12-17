@@ -397,6 +397,10 @@ button:disabled{opacity:.5;cursor:not-allowed}
                         <option value="100">100 Bots</option>
                         <option value="200">200 Bots (Full Guild)</option>
                     </select></div>
+                <div class="field"><label><i class="fa-solid fa-user"></i>Bot Name Prefix (optional)</label>
+                    <input id="g-name" type="text" maxlength="20" placeholder="Your name, e.g. RAHUL"></div>
+                <div class="field"><label><i class="fa-solid fa-pen"></i>Bio (optional)</label>
+                    <input id="g-bio" type="text" maxlength="60" placeholder="Your bio, e.g. Team RAHUL"></div>
             </div>
 
             <div class="launch-footer">
@@ -1773,6 +1777,8 @@ async function launchGroup(){
     const clan = document.getElementById("g-clan").value.trim();
     const count = parseInt(document.getElementById("g-count").value, 10);
     const region = document.getElementById("g-region").value;
+    const guestPrefix = document.getElementById("g-name").value.trim();
+    const bioPrefix = document.getElementById("g-bio").value.trim();
     if(!clan){ toast("Enter Clan ID", "error"); return; }
     if(me.credits < count){ toast("Not enough credits", "error"); return; }
 
@@ -1804,7 +1810,7 @@ async function launchGroup(){
     try{
         const r = await fetch("/api/user/start_guild", {
             method:"POST", headers:{"Content-Type":"application/json"},
-            body: JSON.stringify({guild_id: clan, count, region})
+            body: JSON.stringify({guild_id: clan, count, region, guest_prefix: guestPrefix || undefined, bio_prefix: bioPrefix || undefined})
         });
         const d = await r.json();
         if(!d.ok){
