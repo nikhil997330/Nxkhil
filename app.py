@@ -520,19 +520,24 @@ def _extract_bots(reply, region="IND"):
 
 def _bots_from_team(team, region="IND"):
     bots = []
-    # accounts carry password/token/account_id keyed by auth uid (uid).
+    # accounts carry password/token/account_id. Key by account_id (bots_live uses account_id as uid).
     acc_by_uid = {}
     for a in (team.get("accounts") or []):
-        if isinstance(a, dict) and a.get("uid") is not None:
-            acc_by_uid[str(a.get("uid"))] = a
+        if isinstance(a, dict):
+            for key in ("uid", "account_id", "auth_uid"):
+                v = a.get(key)
+                if v is not None:
+                    acc_by_uid[str(v)] = a
     # bots_live carries live status, in_guild, glory and match counts.
     live_list = team.get("bots_live") or team.get("bots") or []
     for b in live_list:
         if not isinstance(b, dict):
             continue
-        auth_uid = str(b.get("uid") or b.get("auth_uid") or "").strip()
-        acc = acc_by_uid.get(auth_uid, {}) if auth_uid else {}
-        acc_id = str(acc.get("account_id") or b.get("account_id") or auth_uid).strip()
+        auth_uid = str(b.get("auth_uid") or b.get("uid") or "").strip()
+        acc_id = str(b.get("uid") or b.get("account_id") or "").strip()
+        acc = acc_by_uid.get(acc_id, {}) if acc_id else {}
+        if not acc and auth_uid:
+            acc = acc_by_uid.get(auth_uid, {})
         if not auth_uid and not acc_id:
             continue
         try:
