@@ -127,7 +127,12 @@ def fund_settings():
 
 
 def load_users():
-    return load_json("users.json", {})
+    users = load_json("users.json", {})
+    if isinstance(users, dict):
+        for name, u in users.items():
+            if isinstance(u, dict) and not u.get("username"):
+                u["username"] = name
+    return users
 
 
 def save_users(users):
@@ -141,9 +146,15 @@ def hash_password(password, salt=None):
 
 
 def check_password(user, password):
-    salt = user.get("salt", "")
-    _, digest = hash_password(password, salt)
-    return secrets.compare_digest(digest, user.get("password_hash", ""))
+    if user.get("password_hash"):
+        salt = user.get("salt", "")
+        _, digest = hash_password(password, salt)
+        return secrets.compare_digest(digest, user.get("password_hash", ""))
+    # Old accounts from the previous app stored a plain sha256 password.
+    old = str(user.get("password") or "")
+    if old:
+        return secrets.compare_digest(hashlib.sha256(str(password).encode()).hexdigest(), old)
+    return False
 
 
 def new_user(username, password, credits=0):
