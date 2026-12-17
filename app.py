@@ -20,7 +20,7 @@ from aiohttp import web
 CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
 TEMPLATES_DIR = os.path.join(CURRENT_DIR, "templates")
 ASSETS_DIR = os.path.join(CURRENT_DIR, "assets")
-DATA_DIR = os.path.join(CURRENT_DIR, "data")
+DATA_DIR = (os.environ.get("DATA_DIR") or "").strip() or os.path.join(CURRENT_DIR, "data")
 os.makedirs(DATA_DIR, exist_ok=True)
 
 ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "nxkhil123")
