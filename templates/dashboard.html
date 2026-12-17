@@ -554,7 +554,7 @@ button:disabled{opacity:.5;cursor:not-allowed}
     <button class="nav-btn" data-tab="history" onclick="switchTab('history',this)"><i class="fa-solid fa-clock-rotate-left"></i>History</button>
     <button class="nav-btn" data-tab="api" onclick="switchTab('api',this)"><i class="fa-solid fa-code"></i>API</button>
     <button class="nav-btn" data-tab="account" onclick="switchTab('account',this)"><i class="fa-solid fa-user-gear"></i>Account</button>
-    <a class="nav-btn" id="nav-admin" href="/admin-panel" style="display:none;text-decoration:none"><i class="fa-solid fa-shield-halved"></i>Admin</a>
+    <a class="nav-btn" id="nav-admin" href="/admin-panel" style="text-decoration:none"><i class="fa-solid fa-shield-halved"></i>Admin</a>
 </nav>
 
 <!-- Add Fund Modal -->
@@ -726,7 +726,7 @@ async function loadMe(){
         const adminLink = document.getElementById("admin-link");
         if(adminLink) adminLink.style.display = d.is_admin ? "" : "none";
         const navAdmin = document.getElementById("nav-admin");
-        if(navAdmin) navAdmin.style.display = d.is_admin ? "flex" : "none";
+        if(navAdmin) navAdmin.classList.toggle("active", false);
         const gapiCard = document.getElementById("gapi-card");
         if(gapiCard) gapiCard.style.display = d.is_admin ? "" : "none";
         if(d.is_admin) loadGloryApi();
