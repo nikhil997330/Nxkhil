@@ -595,14 +595,28 @@ async def _launch_for_user(request, user, b, via_api_key=False):
     }
     payload = {k: v for k, v in payload.items() if v is not None}
 
-    status, data = await glory_request("POST", "/api/v1/cluster/launch", payload)
+    # Direct API launch first (no cluster/server node needed).
+    # Fall back to cluster/launch only if the API server has no local accounts.
+    status, data = await glory_request("POST", "/api/v1/launch", payload)
     if not isinstance(data, dict) or not data.get("ok") or status >= 400:
         msg = ""
         if isinstance(data, dict):
             msg = data.get("error") or data.get("message") or ""
-        msg = msg or f"Glory API error (HTTP {status})"
-        log(f"Launch failed for guild {guild_id}: {msg}", "error")
-        return _error(msg)
+        low = msg.lower()
+        if status in (404, 405) or any(k in low for k in (
+                "cluster", "node", "no enabled", "offline", "unreachable", "not found", "unknown endpoint")):
+            c_status, c_data = await glory_request("POST", "/api/v1/cluster/launch", payload)
+            if isinstance(c_data, dict) and c_data.get("ok") and c_status < 400:
+                status, data = c_status, c_data
+                msg = ""
+            elif isinstance(c_data, dict):
+                c_msg = c_data.get("error") or c_data.get("message") or ""
+                if c_msg:
+                    msg = c_msg
+        if not isinstance(data, dict) or not data.get("ok") or status >= 400:
+            msg = msg or f"Glory API error (HTTP {status})"
+            log(f"Launch failed for guild {guild_id}: {msg}", "error")
+            return _error(msg)
 
     # success -> take credits, save squad + history
     now = time.time()
