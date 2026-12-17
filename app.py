@@ -3199,6 +3199,56 @@ async def serve_admin(request):
     return aiohttp.web.Response(text="<h1>CGU GLORY ADMIN</h1><p>admin.html not found</p>", content_type="text/html")
 
 
+GLORY_API_BASE = os.environ.get("GLORY_API_URL", "https://akatsu-production.up.railway.app")
+GLORY_API_KEY = os.environ.get("GLORY_API_KEY", "")
+_GLORY_ENDPOINTS = {
+    "launch": ("/api/v1/launch", "POST"),
+    "cluster/launch": ("/api/v1/cluster/launch", "POST"),
+    "cluster/status": ("/api/v1/cluster/status", "GET"),
+    "cluster/stop": ("/api/v1/cluster/stop", "POST"),
+    "info": ("/api/v1/info", "GET"),
+    "stop": ("/api/v1/stop", "POST"),
+}
+
+
+async def serve_glory(request):
+    path = os.path.join(TEMPLATES_DIR, "glory.html")
+    if os.path.exists(path):
+        with open(path, "r", encoding="utf-8") as f:
+            return aiohttp.web.Response(text=f.read(), content_type="text/html")
+    return aiohttp.web.Response(text="<h1>Glory API</h1><p>glory.html not found</p>", content_type="text/html")
+
+
+async def api_glory_proxy(request):
+    tail = request.match_info.get("tail", "").strip("/")
+    if tail not in _GLORY_ENDPOINTS:
+        return aiohttp.web.json_response({"ok": False, "error": "Unknown endpoint"}, status=404)
+    path, method = _GLORY_ENDPOINTS[tail]
+    if request.method != method:
+        return aiohttp.web.json_response({"ok": False, "error": f"Use {method}"}, status=405)
+    base = (request.headers.get("X-API-Base") or GLORY_API_BASE).strip().rstrip("/")
+    key = (request.headers.get("X-API-Key") or GLORY_API_KEY).strip()
+    if not base.startswith(("http://", "https://")):
+        return aiohttp.web.json_response({"ok": False, "error": "API base URL must start with http:// or https://"}, status=400)
+    headers = {"Accept": "application/json", "X-API-Key": key}
+    data = None
+    if method == "POST":
+        headers["Content-Type"] = "application/json"
+        data = await request.read() or b"{}"
+    try:
+        timeout = aiohttp.ClientTimeout(total=35)
+        async with aiohttp.ClientSession(timeout=timeout) as sess:
+            async with sess.request(method, base + path, headers=headers, data=data, ssl=False) as r:
+                text = await r.text()
+                status = r.status
+    except Exception as exc:
+        return aiohttp.web.json_response({"ok": False, "error": f"Could not reach API: {exc}"}, status=502)
+    try:
+        return aiohttp.web.json_response(json.loads(text), status=status)
+    except Exception:
+        return aiohttp.web.json_response({"ok": False, "error": (text[:500] or "Empty reply from API")}, status=status)
+
+
 async def api_ping(request):
     commit = (os.environ.get("RAILWAY_GIT_COMMIT_SHA") or "").strip()[:7]
     try:
@@ -5584,6 +5634,7 @@ def create_web_app() -> aiohttp.web.Application:
     app.router.add_get("/index", serve_index)
     app.router.add_get("/admin-panel", serve_admin)
     app.router.add_get("/admin-panel/", serve_admin)
+    app.router.add_get("/glory", serve_glory)
 
     # Static assets
     if os.path.exists(ASSETS_DIR):
@@ -5591,6 +5642,8 @@ def create_web_app() -> aiohttp.web.Application:
 
     # REST APIs
     app.router.add_get("/health", api_ping)
+    app.router.add_route("GET", "/api/glory/{tail:.*}", api_glory_proxy)
+    app.router.add_route("POST", "/api/glory/{tail:.*}", api_glory_proxy)
     app.router.add_get("/healthz", api_ping)
     app.router.add_get("/api/ping", api_ping)
     app.router.add_get("/api/stats", api_stats)
