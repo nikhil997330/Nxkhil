@@ -33,7 +33,7 @@ urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 AES_KEY = bytes([89, 103, 38, 116, 99, 37, 68, 69, 117, 104, 54, 37, 90, 99, 94, 56])
 AES_IV = bytes([54, 111, 121, 90, 68, 114, 50, 50, 69, 51, 121, 99, 104, 106, 77, 37])
 
-OB_VERSION = "OB55"
+OB_VERSION = "OB56"
 # The clan server only accepts the release that signed the account JWT.
 # After an OB update the JWT carries the new release, so try both.
 JOIN_RELEASES = ("OB56", "OB55", "OB54")
