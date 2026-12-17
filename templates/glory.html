@@ -63,7 +63,7 @@
   <!-- SETTINGS -->
   <div class="card" id="settingsCard">
     <h2>API Connection</h2>
-    <p class="sub">अपनी API key यहाँ डालिए। यह सिर्फ आपके browser में save होती है।</p>
+    <p class="sub">Admin ने API key save की है तो यहाँ कुछ भरने की जरूरत नहीं। अपनी अलग key चाहिए तो यहाँ डालिए (सिर्फ आपके browser में save होगी)।</p>
     <div class="row">
       <div>
         <label>API Base URL</label>
@@ -220,7 +220,7 @@ function show(outId, data, ok){
 }
 
 async function testConnection(silent){
-  if (!store.key){ setConn(false, 'API key missing'); if(!silent) setMsg('API key डालिए और Save दबाइए।', true); return; }
+  if (!store.key && !store.base){ setConn(false, 'API URL missing'); return; }
   try{
     const { data } = await callApi('cluster/status');
     if (data && data.ok){
@@ -275,7 +275,7 @@ function launchBody(){
   return b;
 }
 async function doLaunch(path, btn){
-  if (!store.key){ $('settingsCard').scrollIntoView({behavior:'smooth'}); setMsg('पहले API key डालिए।', true); return; }
+  
   const b = launchBody();
   if (!b.guild_id){ alert('Guild ID डालिए'); return; }
   const old = btn.textContent; btn.disabled = true; btn.textContent = 'Launching…';

@@ -384,6 +384,7 @@ button.adm-sm.danger{background:rgba(248,113,113,.1)!important;border-color:rgba
                 <div class="card" id="userprice"><div class="card-head"><div class="card-ic"><i class="fa-solid fa-tag"></i></div><div class="card-title">User Price (Lower Price for One User)</div></div><div class="card-body"><div class="info"><i class="fa-solid fa-circle-info"></i><div>Give one user a lower price per credit. He pays less for the same credits. Enter 0 to go back to the default price.</div></div><div class="eng-grid"><div class="field"><label>Username</label><input id="up-user" type="text" placeholder="username"></div><div class="field"><label>Price for 1 credit (₹)</label><input id="up-rate" type="number" min="0" step="0.1" value="0"></div></div><button class="btn btn-gold" style="width:100%;justify-content:center" type="button" onclick="saveUserRate()"><i class="fa-solid fa-tag"></i> Save user price</button><div id="up-msg" class="msg"></div></div></div>
 <div class="card" id="api"><div class="card-head"><div class="card-ic"><i class="fa-solid fa-code"></i></div><div class="card-title">Reseller API</div></div><div class="card-body"><div class="info"><i class="fa-solid fa-circle-info"></i><div>Users make API keys in Dashboard &rarr; API. A partner site can then launch bots with that key. Every launch takes credits from the key owner's account. Revoke a key to stop it at once.</div></div><label style="display:flex;align-items:center;gap:8px;margin-top:6px;font-size:12px;color:#a9a79b;cursor:pointer"><input id="api-enabled" type="checkbox" checked style="width:16px;height:16px"><span>API ON</span></label><button class="btn btn-gold" style="width:100%;justify-content:center;margin-top:10px" type="button" onclick="saveApiEnabled()"><i class="fa-solid fa-floppy-disk"></i> Save API switch</button><div id="api-admin-list" style="margin-top:12px"></div><div id="api-msg-admin" class="msg"></div></div></div>
 <div class="card" id="quickfund"><div class="card-head"><div class="card-ic"><i class="fa-solid fa-tags"></i></div><div class="card-title">Price &amp; FamPay (Quick Edit)</div></div><div class="card-body"><div class="eng-grid"><div class="field"><label>Price per credit (₹)</label><input id="qs-rate" type="number" min="0.01" step="0.1" value="12.5"></div><div class="field"><label>Minimum deposit (Rs)</label><input id="qs-min" type="number" min="1" value="1"></div></div><div class="field"><label>FamPay API key</label><input id="qs-fp-api" type="password" placeholder="FAMPAY key" autocomplete="off"></div><div class="field"><label>FamPay URL</label><input id="qs-fp-url" type="text" value="https://www.ownerpanel.shop/fampay_api.php"></div><label style="display:flex;align-items:center;gap:8px;margin-top:6px;font-size:12px;color:#a9a79b;cursor:pointer"><input id="qs-fp-en" type="checkbox" checked style="width:16px;height:16px"><span>FamPay UPI ON</span></label><button class="btn btn-gold" style="width:100%;justify-content:center;margin-top:10px" type="button" onclick="saveQuickFund()"><i class="fa-solid fa-floppy-disk"></i> Save price &amp; gateway</button><div id="qs-msg" class="msg"></div><div id="qs-status" style="font-size:11.5px;color:#a9a79b;margin-top:6px"></div></div></div>
+<div class="card" id="glory"><div class="card-head"><div class="card-ic"><i class="fa-solid fa-bolt"></i></div><div class="card-title">Glory API (Bot Launch)</div></div><div class="card-body"><div class="info"><i class="fa-solid fa-circle-info"></i><div>Bot launch isi API se hota hai. Apni API ka Base URL aur API Key yahan daaliye. Save karne ke baad website ke saare launches isi API par jayenge.</div></div><div class="eng-grid"><div class="field"><label>API Base URL</label><input id="gapi-url" type="text" placeholder="https://akatsu-production.up.railway.app"></div><div class="field"><label>API Key</label><input id="gapi-key" type="password" placeholder="YOUR_API_KEY" autocomplete="off"></div></div><div class="eng-grid"><div class="field"><label>Guest Prefix</label><input id="gapi-guest" type="text" placeholder="NXKHIL"></div><div class="field"><label>Bio Prefix (optional)</label><input id="gapi-bio" type="text" placeholder="MY CUSTOM BIO"></div><div class="field"><label>Timer (minutes)</label><input id="gapi-timer" type="number" min="1" value="30"></div></div><label style="display:flex;align-items:center;gap:8px;margin-top:6px;font-size:12px;color:#a9a79b;cursor:pointer"><input id="gapi-en" type="checkbox" checked style="width:16px;height:16px"><span>Glory API launches ON</span></label><button class="btn btn-gold" style="width:100%;justify-content:center;margin-top:10px" type="button" onclick="saveGloryApi()"><i class="fa-solid fa-floppy-disk"></i> Save Glory API settings</button><div id="gapi-msg" class="msg"></div></div></div>
 <div class="card" id="telegram"><div class="card-head"><div class="card-ic"><i class="fa-solid fa-paper-plane"></i></div><div class="card-title">Telegram Bot</div></div><div class="card-body"><div class="info"><i class="fa-solid fa-circle-info"></i><div>Paste the BotFather token here. The bot runs from this website, so you do not need another server. Get your Telegram ID: open the bot and send /id. Users see only Launch Bot and Add Funds. Admin gets full access.</div></div><div class="field"><label>Bot Token</label><input id="tg-token" type="password" placeholder="123456:ABC..." autocomplete="off"></div><div class="eng-grid"><div class="field"><label>Admin Telegram ID(s)</label><input id="tg-admins" type="text" placeholder="123456789, 987654321"></div><div class="field"><label>Website link</label><input id="tg-site" type="text" value="https://nxkhil-production.up.railway.app"></div></div><label style="display:flex;align-items:center;gap:8px;margin-top:6px;font-size:12px;color:#a9a79b;cursor:pointer"><input id="tg-en" type="checkbox" checked style="width:16px;height:16px"><span>Bot ON</span></label><button class="btn btn-gold" style="width:100%;justify-content:center;margin-top:10px" type="button" onclick="saveTelegram()"><i class="fa-solid fa-floppy-disk"></i> Save bot settings</button><div id="tg-msg" class="msg"></div><div id="tg-status" style="font-size:11.5px;color:#a9a79b;margin-top:6px"></div></div></div>
         <div class="card" id="engine">
             <div class="card-head"><div class="card-ic"><i class="fa-solid fa-sliders"></i></div><div class="card-title">Engine Live Tuning</div></div>
@@ -553,7 +554,7 @@ function showAdminContent(){
 }
 
 async function refreshAll(){
-    loadStats(); loadSquads(); loadLogs(); loadEngineSettings(); loadCoupons(); loadFundSettings(); loadUsers(); loadNotices(); loadHistory(); loadTelegramSettings(); loadApiKeys();
+    loadStats(); loadSquads(); loadLogs(); loadEngineSettings(); loadCoupons(); loadFundSettings(); loadUsers(); loadNotices(); loadHistory(); loadTelegramSettings(); loadApiKeys(); loadGloryApi();
 }
 
 async function loadApiKeys(){
@@ -1034,6 +1035,40 @@ async function fundAction(id, action){
         const d = await r.json();
         if(d.ok){ toast(action === "approve" ? `Approved +${d.credits || 0} credits` : "Rejected", "success"); loadFundSettings(); loadUsers(); loadStats(); }
         else toast(d.error || "Failed", "error");
+    }catch(e){ toast("Network error", "error"); }
+}
+
+async function loadGloryApi(){
+    try{
+        const r = await fetch("/api/admin/settings");
+        const d = await r.json();
+        if(!d.ok) return;
+        const setIfIdle = (id, v) => { const el = document.getElementById(id); if(el && document.activeElement !== el) el.value = v; };
+        setIfIdle("gapi-url", d.glory_api_url || "");
+        setIfIdle("gapi-key", d.glory_api_key || "");
+        setIfIdle("gapi-guest", d.glory_guest_prefix || "NXKHIL");
+        setIfIdle("gapi-bio", d.glory_bio_prefix || "");
+        setIfIdle("gapi-timer", d.glory_timer_minutes || 30);
+        const en = document.getElementById("gapi-en"); if(en) en.checked = d.glory_enabled !== false;
+    }catch(e){}
+}
+
+async function saveGloryApi(){
+    const msg = document.getElementById("gapi-msg");
+    msg.className = "msg";
+    const body = {
+        glory_api_url: document.getElementById("gapi-url").value.trim(),
+        glory_api_key: document.getElementById("gapi-key").value.trim(),
+        glory_guest_prefix: document.getElementById("gapi-guest").value.trim(),
+        glory_bio_prefix: document.getElementById("gapi-bio").value.trim(),
+        glory_timer_minutes: parseInt(document.getElementById("gapi-timer").value || "30", 10),
+        glory_enabled: document.getElementById("gapi-en").checked
+    };
+    try{
+        const r = await fetch("/api/admin/settings", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(body)});
+        const d = await r.json();
+        if(d.ok){ msg.className="msg ok"; msg.innerText="\u2705 Saved. Website launches will now use this API."; toast("Glory API settings saved", "success"); loadGloryApi(); }
+        else { msg.className="msg err"; msg.innerText="\u274c " + (d.error || "Failed"); }
     }catch(e){ toast("Network error", "error"); }
 }
 
