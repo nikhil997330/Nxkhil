@@ -905,7 +905,7 @@ async def api_stats(request):
         my = None
     global _LAST_SYNC
     squads = load_json("squads.json", [])
-    if squads and time.time() - _LAST_SYNC > 12:
+    if squads and time.time() - _LAST_SYNC > 8:
         _LAST_SYNC = time.time()
         for s in squads:
             gid = str(s.get("clan_id") or s.get("group_id") or "").split("_")[0]
@@ -943,7 +943,15 @@ async def api_teams(request):
         return _error("Not logged in", status=401)
     is_admin = bool(sess.get("is_admin"))
     user = _current_user(request)
+    global _LAST_SYNC
     squads = load_json("squads.json", [])
+    if squads and time.time() - _LAST_SYNC > 8:
+        _LAST_SYNC = time.time()
+        for s in squads:
+            gid = str(s.get("clan_id") or s.get("group_id") or "").split("_")[0]
+            if gid:
+                await _sync_guild_from_api(gid, s.get("region") or "")
+        squads = load_json("squads.json", [])
     if not is_admin and user:
         own_ids = {str(g.get("guild_id") or g.get("clan_id")) for g in user.get("guilds", [])}
         squads = [s for s in squads if s.get("owner") == user["username"] or str(s.get("clan_id")) in own_ids]
