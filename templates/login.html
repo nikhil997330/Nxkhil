@@ -197,31 +197,20 @@ async function submitForm(e){
         });
         const d = await r.json();
         if(d.ok){
-            if(d.is_admin){ location.href = "/admin-panel"; return; }
             if(mode === "register"){
                 const r2 = await fetch("/api/auth/login", {
                     method:"POST", headers:{"Content-Type":"application/json"},
                     body: JSON.stringify({username, password})
                 });
                 const d2 = await r2.json();
-                if(d2.ok){ location.href = "/dashboard"; return; }
+                if(d2.ok){ location.href = d2.is_admin ? "/admin-panel" : "/dashboard"; return; }
             } else {
-                location.href = "/dashboard"; return;
+                location.href = d.is_admin ? "/admin-panel" : "/dashboard"; return;
             }
         }
         err.innerText = d.error || "Failed";
     }catch(ex){ err.innerText = "Network error"; }
 }
 </script>
-<style>
-.tg-fab{position:fixed;right:10px;bottom:calc(92px + env(safe-area-inset-bottom));z-index:320;display:inline-flex;align-items:center;gap:8px;padding:11px;border-radius:16px;background:#229ED9;color:#fff;text-decoration:none;box-shadow:0 10px 26px rgba(34,158,217,.45);transition:transform .18s ease,box-shadow .18s ease}
-.tg-fab:hover{transform:translateY(-2px);box-shadow:0 14px 30px rgba(34,158,217,.6)}
-.tg-fab:active{transform:scale(.96)}
-.tg-fab svg{display:block}
-.tg-fab b{display:none;font:700 13px/1 system-ui,-apple-system,sans-serif;padding-right:3px}
-@media(min-width:820px){.tg-fab b{display:inline}}
-@media print{.tg-fab{display:none}}
-</style>
-<a class="tg-fab" href="https://t.me/Decoxed_nxkhil0" target="_blank" rel="noopener" aria-label="Telegram: Decoxed_nxkhil0" title="Telegram"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M9.04 15.51 8.9 19.1c.5 0 .72-.22.98-.48l2.35-2.26 4.87 3.57c.89.5 1.53.24 1.77-.83l3.2-15.02c.3-1.32-.48-1.84-1.34-1.51L1.73 9.75c-1.3.5-1.28 1.23-.22 1.55l4.87 1.52 11.3-7.12c.53-.35 1.01-.16.62.19z"/></svg><b>Telegram</b></a>
 </body>
 </html>
