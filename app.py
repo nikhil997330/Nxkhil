@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 # ==============================================================================
-#  JXE BR RANK GLORY — Master Web System & Core Automation
+#  NIKHIL BR RANK GLORY — Master Web System & Core Automation
 #  Brand: JXE | Mode: Battle Royale (BR Rank Glory) | Architecture: AIOHTTP Web
 # ==============================================================================
 
@@ -239,7 +239,7 @@ class BotState:
                 self.logs = self.logs[-600:]
             lvl = (level or "info").lower()
             color = Colors.CYAN if lvl == "info" else (Colors.GREEN if lvl in ("success", "ok") else (Colors.RED if lvl == "error" else Colors.YELLOW))
-            print_colored(f"[{t}] [JXE-{lvl.upper()}] {msg}", color)
+            print_colored(f"[{t}] [NIKHIL-{lvl.upper()}] {msg}", color)
         except Exception:
             pass
 
@@ -512,8 +512,8 @@ def save_users(users: dict):
 def load_coupons() -> dict:
     if not os.path.exists(COUPONS_FILE):
         default_coupons = {
-            "JXE-PRO-GLORY": {"credits": 500, "created": time.time(), "used_by": None},
-            "JXE-WELCOME": {"credits": 50, "created": time.time(), "used_by": None},
+            "NIKHIL-PRO-GLORY": {"credits": 500, "created": time.time(), "used_by": None},
+            "NIKHIL-WELCOME": {"credits": 50, "created": time.time(), "used_by": None},
         }
         save_coupons(default_coupons)
         return default_coupons
@@ -1116,7 +1116,7 @@ def _JXE_br_prefix(region="BD") -> str:
     return "0515"
 
 
-def JXE_create_team(key: bytes, iv: bytes, game_version="1.135.3", region="BD") -> bytes:
+def JXE_create_team(key: bytes, iv: bytes, game_version="1.135.4", region="BD") -> bytes:
     """Create a BR Ranked squad room."""
     reg = str(region or "BD").upper()
     fields = {
@@ -1133,7 +1133,7 @@ def JXE_create_team(key: bytes, iv: bytes, game_version="1.135.3", region="BD") 
                 3: bytes.fromhex(_BRR_14_3),
                 4: "vYY]", 6: 12,
                 7: bytes.fromhex(_BRR_14_7),
-                8: str(game_version or "1.135.3"), 9: 6, 10: 1,
+                8: str(game_version or "1.135.4"), 9: 6, 10: 1,
                 11: b"\x03" + _BRR_14_11.encode(),
             },
             19: 329, 21: bytes.fromhex("374f521955"),
@@ -1144,7 +1144,7 @@ def JXE_create_team(key: bytes, iv: bytes, game_version="1.135.3", region="BD") 
     return create_packet(create_proto(fields).hex(), _JXE_br_prefix(reg), key, iv)
 
 
-def JXE_join_match(account_id: int, group_id: str, key: bytes, iv: bytes, region="BD", game_version="1.135.3") -> bytes:
+def JXE_join_match(account_id: int, group_id: str, key: bytes, iv: bytes, region="BD", game_version="1.135.4") -> bytes:
     """BR Ranked - join match room packet."""
     reg = str(region or "BD").upper()
     fields = {
@@ -1155,7 +1155,7 @@ def JXE_join_match(account_id: int, group_id: str, key: bytes, iv: bytes, region
             9: {
                 1: _BRR_14_1,
                 2: 235, 3: {14: 80, 11: 86}, 4: "{Y\\R", 6: 13, 7: {2: 4},
-                8: str(game_version or "1.135.3"), 9: 2, 10: 1, 11: "0362625351"
+                8: str(game_version or "1.135.4"), 9: 2, 10: 1, 11: "0362625351"
             },
             10: str(group_id), 11: {1: "IDC1", 2: 107, 3: reg},
             13: "en", 16: "374f5219", 20: {1: 21}, 23: "a_6534489873065906362",
@@ -1393,7 +1393,7 @@ async def build_hello_packet(text: str, key: bytes, match_code: Any) -> str:
 
 async def build_match_startup_packets(token: str, udp_key: str, match_code: Any, account_id: Any,
                                       block_val: Any, server_ip="", region="BD",
-                                      client_version="1.135.2", access_token="",
+                                      client_version="1.135.4", access_token="",
                                       client_version_code="2019121489") -> Tuple[str, str]:
     return await br_engine.build_match_startup_packets(
         token=token,
@@ -1543,14 +1543,14 @@ async def _get_version_config_cached() -> Tuple[str, str, str]:
         if r.status_code == 200:
                 d = r.json()
                 rel = d.get("latest_release_version") or "OB56"
-                cv = d.get("remote_version") or "1.135.3"
+                cv = d.get("remote_version") or "1.135.4"
                 su = d.get("server_url") or "https://loginbp.ppmainecoonghj.com/"
                 _VER_CACHE = (rel, cv, su)
                 _VER_CACHE_TIME = time.time()
                 return _VER_CACHE
     except Exception:
         pass
-    return ("OB56", "1.135.3", "https://loginbp.ppmainecoonghj.com/")
+    return ("OB56", "1.135.4", "https://loginbp.ppmainecoonghj.com/")
 
 
 def _extract_raw_key_iv(resp_bytes: bytes, offset: int = 0) -> Tuple[bytes, bytes]:
@@ -1727,7 +1727,7 @@ async def process_account_uid_pass(uid: str, password: str, region_override: Opt
                                 "uid": str(uid),
                                 "password": password or str(acc.get("password")),
                                 "account_id": str(acc.get("account_id") or uid),
-                                "nickname": acc.get("name") or f"JXE_{str(uid)[-4:]}",
+                                "nickname": acc.get("name") or f"NIKHIL_{str(uid)[-4:]}",
                                 "region": (region_override or acc.get("region") or region).upper(),
                                 "level": int(acc.get("level", 2) or 2),
                                 "exp": int(acc.get("exp", 48) or 48),
@@ -1835,7 +1835,7 @@ async def process_account_uid_pass(uid: str, password: str, region_override: Opt
                     return v["data"]
                 return v if v is not None else d
 
-            nickname = _gf(4) or f"JXE_{str(uid)[-4:]}"
+            nickname = _gf(4) or f"NIKHIL_{str(uid)[-4:]}"
             level = int(_gf(6, 1) or 1)
             exp = int(_gf(7, 0) or 0)
             likes = int(_gf(8, 0) or 0)
@@ -1886,7 +1886,7 @@ async def run_account_worker(account_data: dict, auth_uid: str, region_override:
 
     bot_state.register_account(
         uid=uid_str,
-        nickname=account_data.get("nickname", f"JXE_{uid_str[-4:]}"),
+        nickname=account_data.get("nickname", f"NIKHIL_{uid_str[-4:]}"),
         region=region,
         level=account_data.get("level", 1),
         exp=account_data.get("exp", 0),
@@ -2135,7 +2135,7 @@ async def run_account_worker(account_data: dict, auth_uid: str, region_override:
                             block_val=block_val,
                             server_ip=server_ip_port,
                             region=region,
-                            client_version="1.135.3",
+                            client_version="1.135.4",
                         )
 
                         match_index = await _inc_match(uid_str)
@@ -2150,7 +2150,7 @@ async def run_account_worker(account_data: dict, auth_uid: str, region_override:
                             match_code=match_code,
                             account_id=account_id,
                             player_region=region,
-                            client_version="1.135.3",
+                            client_version="1.135.4",
                             key=key,
                             iv=iv,
                             match_index=match_index,
@@ -2209,7 +2209,7 @@ async def account_loop_guest(uid: str, password: str, region_override: Optional[
 
 
 # ==================== FOUR-ACCOUNT SQUAD CREATION ====================
-async def create_four_accounts(region: str, clan_id: str, count: int = 4, password_prefix: str = "JXE", owner_username: Optional[str] = None):
+async def create_four_accounts(region: str, clan_id: str, count: int = 4, password_prefix: str = "NIKHIL", owner_username: Optional[str] = None):
     bot_state.creating = True
     bot_state.create_progress = []
     bot_state.create_meta = {
@@ -2279,7 +2279,7 @@ async def create_four_accounts(region: str, clan_id: str, count: int = 4, passwo
                 "aes_ak": a.get("aes_ak", ""),
                 "iv_i": a.get("iv_i", ""),
                 "release_version": "OB56",
-                "client_version": str(a.get("client_version") or "1.135.3"),
+                "client_version": str(a.get("client_version") or "1.135.4"),
                 "client_version_code": str(a.get("client_version_code") or "2019121489"),
             }
             for a in accounts
@@ -2312,7 +2312,7 @@ async def create_four_accounts(region: str, clan_id: str, count: int = 4, passwo
                 "uid": uid_s,
                 "password": str(a["password"]),
                 "account_id": str(a.get("account_id") or uid_s),
-                "nickname": str(a.get("name") or a.get("nickname") or f"JXE_{uid_s[-4:]}"),
+                "nickname": str(a.get("name") or a.get("nickname") or f"NIKHIL_{uid_s[-4:]}"),
                 "region": region,
                 "level": int(a.get("level", 2) or 2),
                 "exp": int(a.get("exp", 48) or 48),
@@ -2326,7 +2326,7 @@ async def create_four_accounts(region: str, clan_id: str, count: int = 4, passwo
                 "auth_uid": uid_s,
                 "auth_password": str(a["password"]),
                 "release_version": "OB56",
-                "client_version": str(a.get("client_version") or "1.135.3"),
+                "client_version": str(a.get("client_version") or "1.135.4"),
                 "client_version_code": str(a.get("client_version_code") or "2019121489"),
                 "aes_ak": ak_val,
                 "iv_i": iv_val,
@@ -2345,7 +2345,7 @@ async def create_four_accounts(region: str, clan_id: str, count: int = 4, passwo
             acc_id_s = str(a.get("account_id") or uid_s)
             bot_state.register_account(
                 uid=acc_id_s,
-                nickname=str(a.get("name") or a.get("nickname") or f"JXE_{uid_s[-4:]}"),
+                nickname=str(a.get("name") or a.get("nickname") or f"NIKHIL_{uid_s[-4:]}"),
                 region=region,
                 level=int(a.get("level", 2) or 2),
                 exp=int(a.get("exp", 48) or 48),
@@ -2390,7 +2390,7 @@ async def serve_dashboard(request):
     if os.path.exists(path):
         with open(path, "r", encoding="utf-8") as f:
             return aiohttp.web.Response(text=f.read(), content_type="text/html")
-    return aiohttp.web.Response(text="<h1>JXE GLORY DASHBOARD</h1><p>dashboard.html not found</p>", content_type="text/html")
+    return aiohttp.web.Response(text="<h1>NIKHIL GLORY DASHBOARD</h1><p>dashboard.html not found</p>", content_type="text/html")
 
 
 async def serve_login(request):
@@ -2398,7 +2398,7 @@ async def serve_login(request):
     if os.path.exists(path):
         with open(path, "r", encoding="utf-8") as f:
             return aiohttp.web.Response(text=f.read(), content_type="text/html")
-    return aiohttp.web.Response(text="<h1>JXE GLORY LOGIN</h1><p>login.html not found</p>", content_type="text/html")
+    return aiohttp.web.Response(text="<h1>NIKHIL GLORY LOGIN</h1><p>login.html not found</p>", content_type="text/html")
 
 
 async def serve_admin(request):
@@ -2406,11 +2406,11 @@ async def serve_admin(request):
     if os.path.exists(path):
         with open(path, "r", encoding="utf-8") as f:
             return aiohttp.web.Response(text=f.read(), content_type="text/html")
-    return aiohttp.web.Response(text="<h1>JXE GLORY ADMIN</h1><p>admin.html not found</p>", content_type="text/html")
+    return aiohttp.web.Response(text="<h1>NIKHIL GLORY ADMIN</h1><p>admin.html not found</p>", content_type="text/html")
 
 
 async def api_ping(request):
-    return aiohttp.web.json_response({"pong": True, "app": "JXE BR RANK GLORY", "version": "OB56"})
+    return aiohttp.web.json_response({"pong": True, "app": "NIKHIL BR RANK GLORY", "version": "OB56"})
 
 
 def _resolve_weekly_baseline(ch: dict, cur_t: int, cur_w: int) -> int:
@@ -2577,7 +2577,7 @@ async def api_create_team(request):
         count = max(1, min(4, int(body.get("count", 4))))
         if bot_state.creating:
             return aiohttp.web.json_response({"ok": False, "error": "Creation already in progress"})
-        asyncio.create_task(create_four_accounts(region, clan_id, count, "JXE"))
+        asyncio.create_task(create_four_accounts(region, clan_id, count, "NIKHIL"))
         return aiohttp.web.json_response({"ok": True, "msg": f"Creating {count} JXE bots for {region}..."})
     except Exception as e:
         return aiohttp.web.json_response({"ok": False, "error": str(e)})
@@ -2825,7 +2825,7 @@ async def api_start_guild(request):
         "at": time.time()
     })
     save_users(users)
-    asyncio.create_task(create_four_accounts(region, guild_id, count, "JXE", owner_username=uname))
+    asyncio.create_task(create_four_accounts(region, guild_id, count, "NIKHIL", owner_username=uname))
     return aiohttp.web.json_response({"ok": True, "credits_left": UNLIMITED_CREDITS if is_adm else u["credits"]})
 
 
@@ -2899,7 +2899,7 @@ async def api_teams(request):
             bots_live.append({
                 "uid": str(live.get("uid") or gid),
                 "auth_uid": auid,
-                "nickname": live.get("nickname") or a.get("nickname") or f"JXE_{auid[-4:]}",
+                "nickname": live.get("nickname") or a.get("nickname") or f"NIKHIL_{auid[-4:]}",
                 "status": st,
                 "is_paused": paused,
                 "active_matches": am,
@@ -3163,7 +3163,7 @@ async def api_squad_info(request):
             account_id = str(a.get("account_id", "")).strip()
             acc_info = bot_state.get_account(auth_uid) or bot_state.get_account(account_id)
             token = acc_info.get("token") or (token_cache.get(auth_uid) or {}).get("token") or a.get("jwt_token") or a.get("token") or ""
-            nickname = acc_info.get("nickname") or a.get("nickname") or f"JXE_{auth_uid[-4:]}"
+            nickname = acc_info.get("nickname") or a.get("nickname") or f"NIKHIL_{auth_uid[-4:]}"
             bots.append({
                 "nickname": nickname,
                 "account_id": account_id or auth_uid,
@@ -3614,7 +3614,7 @@ async def api_admin_create_coupon(request):
     codes = []
     now_t = time.time()
     for _ in range(count):
-        code = "JXE-" + secrets.token_hex(4).upper()
+        code = "NIKHIL-" + secrets.token_hex(4).upper()
         coupons[code] = {"credits": credits, "created": now_t, "used_by": None}
         codes.append(code)
     save_coupons(coupons)
@@ -4006,7 +4006,7 @@ async def main():
                         "uid": uid,
                         "password": pwd,
                         "account_id": str(a.get("account_id") or uid),
-                        "nickname": str(a.get("nickname") or f"JXE_{uid[-4:]}"),
+                        "nickname": str(a.get("nickname") or f"NIKHIL_{uid[-4:]}"),
                         "region": reg,
                         "level": int(a.get("level", 2) or 2),
                         "exp": int(a.get("exp", 48) or 48),
@@ -4020,7 +4020,7 @@ async def main():
                         "auth_uid": uid,
                         "auth_password": pwd,
                         "release_version": "OB56",
-                        "client_version": str(a.get("client_version") or "1.135.3"),
+                        "client_version": str(a.get("client_version") or "1.135.4"),
                         "client_version_code": str(a.get("client_version_code") or "2019121489"),
                         "aes_ak": ak_val,
                         "iv_i": iv_val,

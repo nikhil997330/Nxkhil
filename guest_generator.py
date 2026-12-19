@@ -52,7 +52,7 @@ class Config:
     CLIENT_SECRET = "2ee44819e9b4598845141067b281621874d0d5d7af9d8f7e00c1e54715b7d1e3"
     APP_ID = 100067
     RELEASE_VER = "OB56"
-    GAME_VERSION = "1.135.3"
+    GAME_VERSION = "1.135.4"
     GAME_VERSION_CODE = "2019121489"
     GA_SV = "1794926872"
     UNITY_VERSION = "2018.4.12f1"
@@ -71,8 +71,8 @@ class Config:
     }
 
     BRAND = "JXE"
-    PASSWORD_PREFIX = "JXE"
-    NICK_PREFIX = "JXE"
+    PASSWORD_PREFIX = "NIKHIL"
+    NICK_PREFIX = "NIKHIL"
 
 
 # Regional IP pools for authentic MajorLogin registration
@@ -99,8 +99,8 @@ DEVICES = [
 ]
 
 USER_AGENTS = [
-    "GarenaMSDK/4.0.44(samsung SM-E135F;Android 14;bn;BD;app 1.135.3 2019121489;)",
-    "GarenaMSDK/4.0.44(Samsung SM-E135F;Android 14;en;BD;app 1.135.3 2019121489;)",
+    "GarenaMSDK/4.0.44(samsung SM-E135F;Android 14;bn;BD;app 1.135.4 2019121489;)",
+    "GarenaMSDK/4.0.44(Samsung SM-E135F;Android 14;en;BD;app 1.135.4 2019121489;)",
 ]
 
 FIELD_22 = bytes.fromhex(
@@ -123,8 +123,8 @@ FIELD_22 = bytes.fromhex(
 KEYSTREAM = bytes([0x30,0x30,0x30,0x32,0x30,0x31,0x37,0x30,0x30,0x30,0x30,0x30,0x32,0x30,0x31,0x37,0x30,0x30,0x30,0x30,0x30,0x32,0x30,0x31,0x37,0x30,0x30,0x30,0x30,0x30,0x32,0x30])
 
 _VERSION_CONFIG_CACHE: Dict[str, Tuple[str, str, str, str, str]] = {}
-_VERCFG_SIGN_CACHE: Dict[str, str] = {"IND": "1.763c4ba554933976", "BD": "1.d730388340c30660", "SG": "1.f03abb0051baf3c6"}
-DEFAULT_VERCFG_SIGN = "1.d730388340c30660"
+_VERCFG_SIGN_CACHE: Dict[str, str] = {"IND": "1.763c4ba554933976", "BD": "1.763c4ba554933976", "SG": "1.f03abb0051baf3c6"}
+DEFAULT_VERCFG_SIGN = "1.763c4ba554933976"
 _HTTP_REL_OVERRIDE: Dict[str, str] = {}
 
 def _rel_candidates(release_v: str, host: str = "default") -> List[str]:
@@ -303,13 +303,13 @@ def fetch_version_config(region: str = "BD", session: Optional[requests.Session]
         f"&lang={lang}&device=android&channel=android&appstore=googleplay"
         f"&region={reg}&whitelist_version=1.3.0&whitelist_sp_version=1.0.0"
     )
-    res = ("OB56", "1.135.3", "https://loginbp.ppmainecoonghj.com/", "https://ffmconnect.ppmainecoonghj.com", app_version)
+    res = ("OB56", "1.135.4", "https://loginbp.ppmainecoonghj.com/", "https://ffmconnect.ppmainecoonghj.com", app_version)
     try:
         r = s.get(url, timeout=5, verify=False)
         if r.status_code == 200:
             j = r.json()
             server_url = j.get("server_url") or "https://loginbp.ppmainecoonghj.com/"
-            remote_version = j.get("remote_version") or "1.135.3"
+            remote_version = j.get("remote_version") or "1.135.4"
             latest_release = j.get("latest_release_version") or "OB56"
             gops = [u.strip() for u in j.get("gop_url", "").split(";") if u.strip()]
             gop_1 = gops[0] if gops else "https://ffmconnect.ppmainecoonghj.com"
@@ -1067,7 +1067,7 @@ if __name__ == "__main__":
     print("=" * 60)
     def _print_cb(msg):
         print(f"[*] {msg}")
-    res = AccountGenerator.generate_batch(count=4, region="BD", prefix="JXE", callback=_print_cb)
+    res = AccountGenerator.generate_batch(count=4, region="BD", prefix="NIKHIL", callback=_print_cb)
     print(f"\nCompleted! Generated {len(res)} accounts.")
     for r in res:
         print(f"UID: {r['uid']} | Password: {r['password']} | Name: {r['name']}")
